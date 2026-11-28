@@ -20,6 +20,7 @@ import {
   type LyricsItem,
 } from "@/components/lyrics-editor";
 import type { MetadataFieldDefinition, MetadataFieldType } from "@/types/song";
+import { defaultFieldsInOrder } from "@/lib/fields";
 
 // ───────────────────────── types ─────────────────────────
 
@@ -193,13 +194,27 @@ function DetailsEditor({
   const defByName = (name: string) => fieldDefs.find((f) => f.name.toLowerCase() === name.trim().toLowerCase());
   const matched = defByName(newName);
 
+  // Default fields are always listed first (empty until filled; empty values
+  // aren't saved). A detail guessed from the paste fills its default row.
+  const defaults = defaultFieldsInOrder(fieldDefs);
+  const defaultNames = new Set(defaults.map((f) => f.name.toLowerCase()));
+  const rows: (Detail & { isDefault: boolean })[] = [
+    ...defaults.map((def) => {
+      const existing = details.find((d) => d.fieldName.toLowerCase() === def.name.toLowerCase());
+      return existing
+        ? { ...existing, isDefault: true }
+        : { key: `default-${def.id}`, fieldName: def.name, fieldType: def.type, value: "", isDefault: true };
+    }),
+    ...details.filter((d) => !defaultNames.has(d.fieldName.toLowerCase())).map((d) => ({ ...d, isDefault: false })),
+  ];
+
   function addDetail() {
     const name = newName.trim();
     if (!name) {
       setAddError("Enter a field name.");
       return;
     }
-    if (details.some((d) => d.fieldName.toLowerCase() === name.toLowerCase())) {
+    if (rows.some((d) => d.fieldName.toLowerCase() === name.toLowerCase())) {
       setAddError(`“${name}” is already on this song.`);
       return;
     }
@@ -213,15 +228,20 @@ function DetailsEditor({
     <section className="space-y-3">
       <p className="type-section-label">Details</p>
 
-      {details.length === 0 && !adding && <p className="type-meta">No details detected. Tag lines like 🎤Key, G add them.</p>}
+      {rows.length === 0 && !adding && (
+        <p className="type-meta">No details detected. Lines like “Key: G” under the title add them.</p>
+      )}
 
-      {details.map((d) => {
+      {rows.map((d) => {
         const def = defByName(d.fieldName);
         const type = def?.type ?? d.fieldType;
         const isSelect = type === "single_select" || type === "multi_select";
         const options = def ? def.options : [];
         const choices = options.includes(d.value) || d.value === "" ? options : [...options, d.value];
-        const setValue = (value: string) => onChange(details.map((x) => (x.key === d.key ? { ...x, value } : x)));
+        const setValue = (value: string) =>
+          details.some((x) => x.key === d.key)
+            ? onChange(details.map((x) => (x.key === d.key ? { ...x, value } : x)))
+            : onChange([...details, { key: makeId(), fieldName: d.fieldName, fieldType: d.fieldType, value }]);
 
         return (
           <div key={d.key} className="space-y-1.5">
@@ -230,14 +250,16 @@ function DetailsEditor({
                 {d.fieldName}
                 {!def && <span className="text-label"> · new field</span>}
               </p>
-              <Button
-                type="button"
-                variant="icon"
-                icon={X}
-                className="h-9 w-9"
-                aria-label={`Remove ${d.fieldName}`}
-                onClick={() => onChange(details.filter((x) => x.key !== d.key))}
-              />
+              {!d.isDefault && (
+                <Button
+                  type="button"
+                  variant="icon"
+                  icon={X}
+                  className="h-9 w-9"
+                  aria-label={`Remove ${d.fieldName}`}
+                  onClick={() => onChange(details.filter((x) => x.key !== d.key))}
+                />
+              )}
             </div>
             {isSelect && def ? (
               <Select value={d.value} onChange={(e) => setValue(e.target.value)} compact aria-label={d.fieldName}>

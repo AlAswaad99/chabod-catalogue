@@ -1,12 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { defaultFieldsInOrder } from "@/lib/fields";
 import {
   changeMetadataFieldType,
   createMetadataField,
   deleteMetadataField,
   mergeMetadataFields,
+  moveDefaultField,
+  setFieldDefault,
   removeFieldOption,
   renameMetadataField,
 } from "@/lib/actions/metadata-field-admin";
@@ -135,6 +138,43 @@ export function MetadataFieldsList({
         return;
       }
       setFields((prev) => prev.map((f) => (f.id === field.id ? data : f)));
+    });
+  }
+
+  // ── default fields ──
+  const defaults = defaultFieldsInOrder(fields);
+
+  function applyDefaultFlags(flags: { id: string; is_default: boolean; sort_order: number | null }[]) {
+    const byId = new Map(flags.map((f) => [f.id, f]));
+    setFields((prev) =>
+      prev.map((f) => {
+        const flag = byId.get(f.id);
+        return flag ? { ...f, is_default: flag.is_default, sort_order: flag.sort_order } : f;
+      }),
+    );
+  }
+
+  function handleToggleDefault(field: MetadataFieldDefinition) {
+    setError(null);
+    startTransition(async () => {
+      const { data, error: err } = await setFieldDefault(field.id, !field.is_default);
+      if (err || !data) {
+        setError(err ?? "Couldn't update the field.");
+        return;
+      }
+      applyDefaultFlags(data);
+    });
+  }
+
+  function handleMoveDefault(field: MetadataFieldDefinition, direction: -1 | 1) {
+    setError(null);
+    startTransition(async () => {
+      const { data, error: err } = await moveDefaultField(field.id, direction);
+      if (err || !data) {
+        setError(err ?? "Couldn't reorder.");
+        return;
+      }
+      applyDefaultFlags(data);
     });
   }
 
@@ -328,6 +368,7 @@ export function MetadataFieldsList({
                       <p className="text-[16px] font-bold text-ink">{field.name}</p>
                       <p className="type-meta">{metaLine(field, usage[field.id])}</p>
                     </div>
+                    {field.is_default && <Badge variant="match">On every song</Badge>}
                     {isDuplicate && <Badge variant="warn">Duplicate?</Badge>}
                   </button>
 
@@ -366,6 +407,49 @@ export function MetadataFieldsList({
                           >
                             Rename
                           </Button>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 rounded-md border border-rule p-3">
+                        <label className="flex cursor-pointer items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={!!field.is_default}
+                            onChange={() => handleToggleDefault(field)}
+                            disabled={isPending}
+                            className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]"
+                          />
+                          <span className="space-y-0.5">
+                            <span className="type-body block text-ink">Show on every song</span>
+                            <span className="type-meta block">
+                              Its input is always on the add/edit song form and import drafts. Empty values aren&apos;t saved.
+                            </span>
+                          </span>
+                        </label>
+                        {field.is_default && defaults.length > 1 && (
+                          <div className="flex items-center justify-between gap-2 pl-8">
+                            <span className="type-meta">
+                              Position {defaults.findIndex((f) => f.id === field.id) + 1} of {defaults.length} on the form
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="icon"
+                                icon={ArrowUp}
+                                aria-label="Move up in form order"
+                                disabled={isPending || defaults[0]?.id === field.id}
+                                onClick={() => handleMoveDefault(field, -1)}
+                              />
+                              <Button
+                                type="button"
+                                variant="icon"
+                                icon={ArrowDown}
+                                aria-label="Move down in form order"
+                                disabled={isPending || defaults[defaults.length - 1]?.id === field.id}
+                                onClick={() => handleMoveDefault(field, 1)}
+                              />
+                            </div>
+                          </div>
                         )}
                       </div>
 

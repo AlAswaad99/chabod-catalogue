@@ -13,6 +13,10 @@ export interface MetadataFieldDefinition {
   name: string;
   type: MetadataFieldType;
   options: string[];
+  /** Shown with its input on every add/edit song form. Optional until the 20261129 migration is applied. */
+  is_default?: boolean;
+  /** Position among default fields on the form (lower first). */
+  sort_order?: number | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

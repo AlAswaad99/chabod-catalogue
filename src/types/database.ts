@@ -66,8 +66,10 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           id: string;
+          is_default: boolean;
           name: string;
           options: NonNullable<Json>;
+          sort_order: number | null;
           type: string;
           updated_at: string;
         };
@@ -75,8 +77,10 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          is_default?: boolean;
           name: string;
           options?: NonNullable<Json>;
+          sort_order?: number | null;
           type: string;
           updated_at?: string;
         };
@@ -84,8 +88,10 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          is_default?: boolean;
           name?: string;
           options?: NonNullable<Json>;
+          sort_order?: number | null;
           type?: string;
           updated_at?: string;
         };

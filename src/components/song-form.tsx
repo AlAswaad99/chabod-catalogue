@@ -14,6 +14,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TopBar } from "@/components/ui/top-bar";
 import { StickyFooterAction } from "@/components/ui/sticky-footer-action";
 import { LyricsEditor, itemsFromSections, itemsToSections } from "@/components/lyrics-editor";
+import { defaultFieldsInOrder, isEmptyValue } from "@/lib/fields";
 import type { LyricsItem } from "@/components/lyrics-editor";
 import type {
   MetadataFieldDefinition,
@@ -62,7 +63,6 @@ export function SongForm({
   const [error, setError] = useState<string | null>(null);
 
   const [showAddField, setShowAddField] = useState(false);
-  const [addFieldMode, setAddFieldMode] = useState<"pick" | "create">("pick");
   const [createName, setCreateName] = useState("");
   const [createType, setCreateType] = useState<MetadataFieldType>("text");
   const [createOptions, setCreateOptions] = useState<string[]>([]);
@@ -70,7 +70,15 @@ export function SongForm({
   const [createError, setCreateError] = useState<string | null>(null);
 
   const fieldDefMap = new Map(fieldDefs.map((f) => [f.id, f]));
-  const unassignedFields = fieldDefs.filter((f) => !assignedFieldIds.includes(f.id));
+  // Default fields always show with their input (in their chosen order); any
+  // other field this song uses follows. The rest are one-tap chips above
+  // "Add field", which itself is only for creating a brand-new field.
+  const defaultFields = defaultFieldsInOrder(fieldDefs);
+  const defaultIds = defaultFields.map((f) => f.id);
+  const shownFieldIds = [...defaultIds, ...assignedFieldIds.filter((id) => !defaultIds.includes(id))];
+  const chipFields = fieldDefs
+    .filter((f) => !f.is_default && !assignedFieldIds.includes(f.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   function markDirty() {
     if (!dirty) setDirty(true);
@@ -93,7 +101,6 @@ export function SongForm({
     setAssignedFieldIds((prev) => (prev.includes(fieldId) ? prev : [...prev, fieldId]));
     setMetadata((prev) => (fieldId in prev ? prev : { ...prev, [fieldId]: def?.type === "multi_select" ? [] : "" }));
     setShowAddField(false);
-    setAddFieldMode("pick");
   }
 
   function removeField(fieldId: string) {
@@ -108,7 +115,6 @@ export function SongForm({
 
   function openAddField() {
     setShowAddField(true);
-    setAddFieldMode(unassignedFields.length > 0 ? "pick" : "create");
     setCreateName("");
     setCreateType("text");
     setCreateOptions([]);
@@ -212,7 +218,7 @@ export function SongForm({
         id: initialSong?.id,
         title: title.trim(),
         lyrics: itemsToSections(items),
-        metadata,
+        metadata: Object.fromEntries(Object.entries(metadata).filter(([, v]) => !isEmptyValue(v))),
         number: !initialSong && parsedNumber !== null ? parsedNumber : undefined,
       });
       if (saveErr || !data) {
@@ -327,9 +333,9 @@ export function SongForm({
         <section className="space-y-3">
           <p className="type-section-label">Details</p>
 
-          {assignedFieldIds.length > 0 && (
+          {shownFieldIds.length > 0 && (
             <div className="space-y-3">
-              {assignedFieldIds.map((fieldId) => {
+              {shownFieldIds.map((fieldId) => {
                 const def = fieldDefMap.get(fieldId);
                 if (!def) return null;
                 return (
@@ -338,13 +344,15 @@ export function SongForm({
                       <p className="type-field-label text-muted-foreground">
                         {def.name} <span className="text-muted-foreground">· {FIELD_TYPES.find((t) => t.value === def.type)?.label}</span>
                       </p>
-                      <Button
-                        type="button"
-                        variant="icon"
-                        icon={X}
-                        aria-label={`Remove ${def.name}`}
-                        onClick={() => removeField(fieldId)}
-                      />
+                      {!def.is_default && (
+                        <Button
+                          type="button"
+                          variant="icon"
+                          icon={X}
+                          aria-label={`Remove ${def.name}`}
+                          onClick={() => removeField(fieldId)}
+                        />
+                      )}
                     </div>
 
                     {def.type === "text" && (
@@ -393,42 +401,25 @@ export function SongForm({
             </div>
           )}
 
+          {chipFields.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="type-field-label">Other fields</p>
+              <div className="flex flex-wrap gap-2">
+                {chipFields.map((f) => (
+                  <Chip key={f.id} label={`+ ${f.name}`} onClick={() => assignField(f.id)} />
+                ))}
+              </div>
+            </div>
+          )}
+
           {!showAddField ? (
             <Button type="button" variant="secondary" icon={Plus} onClick={openAddField}>
               Add field
             </Button>
           ) : (
-            <div className="space-y-3 border border-fill p-4">
-              {addFieldMode === "pick" ? (
+            <div className="space-y-3 rounded-md border border-ring/60 p-4">
                 <>
-                  {unassignedFields.length > 0 ? (
-                    <div className="divide-y divide-rule">
-                      {unassignedFields.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => assignField(f.id)}
-                          className="flex w-full items-center justify-between py-2.5 text-left"
-                        >
-                          <span className="type-body text-ink">{f.name}</span>
-                          <span className="type-meta">{FIELD_TYPES.find((t) => t.value === f.type)?.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="type-meta">No other fields yet.</p>
-                  )}
-                  <div className="flex items-center justify-between gap-4">
-                    <Button type="button" variant="text" onClick={() => setAddFieldMode("create")}>
-                      Create a new field
-                    </Button>
-                    <Button type="button" variant="text" className="text-muted-foreground" onClick={() => setShowAddField(false)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <>
+                  <p className="type-section-label">New field</p>
                   <TextInput
                     value={createName}
                     onChange={(e) => setCreateName(e.target.value)}
@@ -483,11 +474,10 @@ export function SongForm({
                   <Button type="button" onClick={handleCreateField}>
                     Add field to song
                   </Button>
-                  <Button type="button" variant="text" onClick={() => setAddFieldMode("pick")}>
+                  <Button type="button" variant="text" className="text-muted-foreground" onClick={() => setShowAddField(false)}>
                     Cancel
                   </Button>
                 </>
-              )}
             </div>
           )}
         </section>

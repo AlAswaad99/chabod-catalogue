@@ -197,3 +197,77 @@ export async function mergeMetadataFields(
   revalidatePath("/", "layout");
   return { data: mergedCanonical as unknown as MetadataFieldDefinition, error: null };
 }
+
+// ── Default fields ────────────────────────────────────────────────────────
+// A default field shows with its input on every add/edit song form. Order
+// among defaults is `sort_order`; it's renumbered 1..n on every change so it
+// never drifts. Both actions return the new (id, is_default, sort_order) of
+// every field so the page can update in one go.
+
+type DefaultFlag = { id: string; is_default: boolean; sort_order: number | null };
+
+async function renumberDefaults(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orderedIds: string[],
+): Promise<{ data: DefaultFlag[] | null; error: string | null }> {
+  for (let i = 0; i < orderedIds.length; i++) {
+    const { error } = await supabase
+      .from("metadata_field_definitions")
+      .update({ is_default: true, sort_order: i + 1 })
+      .eq("id", orderedIds[i]);
+    if (error) return { data: null, error: error.message };
+  }
+  const { data, error } = await supabase.from("metadata_field_definitions").select("id, is_default, sort_order");
+  if (error) return { data: null, error: error.message };
+  revalidatePath("/", "layout");
+  return { data: (data ?? []) as DefaultFlag[], error: null };
+}
+
+async function currentDefaultIds(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data, error } = await supabase
+    .from("metadata_field_definitions")
+    .select("id, name, sort_order")
+    .eq("is_default", true);
+  if (error) return { ids: null, error: error.message };
+  const ids = (data ?? [])
+    .sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9) || a.name.localeCompare(b.name))
+    .map((r) => r.id);
+  return { ids, error: null };
+}
+
+export async function setFieldDefault(
+  id: string,
+  isDefault: boolean,
+): Promise<{ data: DefaultFlag[] | null; error: string | null }> {
+  const supabase = await createClient();
+  const { ids, error } = await currentDefaultIds(supabase);
+  if (error || !ids) return { data: null, error: error ?? "Couldn't read fields." };
+
+  if (!isDefault) {
+    const { error: offErr } = await supabase
+      .from("metadata_field_definitions")
+      .update({ is_default: false, sort_order: null })
+      .eq("id", id);
+    if (offErr) return { data: null, error: offErr.message };
+    return renumberDefaults(
+      supabase,
+      ids.filter((x) => x !== id),
+    );
+  }
+  return renumberDefaults(supabase, ids.includes(id) ? ids : [...ids, id]);
+}
+
+export async function moveDefaultField(
+  id: string,
+  direction: -1 | 1,
+): Promise<{ data: DefaultFlag[] | null; error: string | null }> {
+  const supabase = await createClient();
+  const { ids, error } = await currentDefaultIds(supabase);
+  if (error || !ids) return { data: null, error: error ?? "Couldn't read fields." };
+  const i = ids.indexOf(id);
+  const j = i + direction;
+  if (i === -1 || j < 0 || j >= ids.length) return renumberDefaults(supabase, ids);
+  const next = [...ids];
+  [next[i], next[j]] = [next[j], next[i]];
+  return renumberDefaults(supabase, next);
+}
