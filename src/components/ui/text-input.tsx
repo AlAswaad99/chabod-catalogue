@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type { InputHTMLAttributes, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 
 const FIELD_BASE =
   "w-full rounded-md border border-input px-4 type-body text-ink shadow-xs transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25 disabled:opacity-45 disabled:cursor-not-allowed";
@@ -49,6 +49,8 @@ export function TextInput({ label, inset, compact, className, id, ...props }: Te
 }
 
 interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  /** React 19 passes `ref` as a normal prop; it reaches the <textarea> via the spread. */
+  ref?: Ref<HTMLTextAreaElement>;
   label?: string;
   inset?: boolean;
 }

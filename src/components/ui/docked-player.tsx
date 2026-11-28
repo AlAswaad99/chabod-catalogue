@@ -83,7 +83,8 @@ export function DockedPlayer({
         spanTabletRightColumn ? "tablet:left-[382px] desktop:left-0" : ""
       } ${
         aboveBottomNav
-          ? "bottom-[72px] desktop:bottom-0 desktop:pb-[env(safe-area-inset-bottom)]"
+          ? // The admin bottom nav shows only on tablets on the reading screen.
+            "bottom-0 pb-[env(safe-area-inset-bottom)] tablet:bottom-[72px] tablet:pb-0 desktop:bottom-0 desktop:pb-[env(safe-area-inset-bottom)]"
           : "bottom-0 pb-[env(safe-area-inset-bottom)]"
       }`}
     >

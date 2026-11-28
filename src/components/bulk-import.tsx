@@ -700,7 +700,7 @@ export function BulkImport({
         {hasText && <div className={`${pane === "paste" ? "hidden tablet:block" : ""} min-w-0 pb-24`}>{editorNode}</div>}
       </div>
 
-      <StickyFooterAction aboveAdminNav>
+      <StickyFooterAction>
         {!hasText ? (
           <Button icon={ArrowRight} disabled>
             Paste lyrics to begin

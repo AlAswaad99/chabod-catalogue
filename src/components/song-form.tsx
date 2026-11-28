@@ -15,6 +15,7 @@ import { TopBar } from "@/components/ui/top-bar";
 import { StickyFooterAction } from "@/components/ui/sticky-footer-action";
 import { LyricsEditor, itemsFromSections, itemsToSections } from "@/components/lyrics-editor";
 import { defaultFieldsInOrder, isEmptyValue } from "@/lib/fields";
+import { DefaultFieldToggle } from "@/components/default-field-toggle";
 import type { LyricsItem } from "@/components/lyrics-editor";
 import type {
   MetadataFieldDefinition,
@@ -68,6 +69,7 @@ export function SongForm({
   const [createOptions, setCreateOptions] = useState<string[]>([]);
   const [createOptionInput, setCreateOptionInput] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
+  const [createDefault, setCreateDefault] = useState(false);
 
   const fieldDefMap = new Map(fieldDefs.map((f) => [f.id, f]));
   // Default fields always show with their input (in their chosen order); any
@@ -120,6 +122,7 @@ export function SongForm({
     setCreateOptions([]);
     setCreateOptionInput("");
     setCreateError(null);
+    setCreateDefault(false);
   }
 
   function addCreateOption() {
@@ -148,6 +151,7 @@ export function SongForm({
       name,
       type: createType,
       options: createOptions,
+      isDefault: createDefault,
     });
     if (createErr || !data) {
       setCreateError(createErr ?? "Couldn't create field.");
@@ -322,14 +326,6 @@ export function SongForm({
           </p>
         </section>
 
-        <LyricsEditor
-          items={items}
-          onChange={(next) => {
-            markDirty();
-            setItems(next);
-          }}
-        />
-
         <section className="space-y-3">
           <p className="type-section-label">Details</p>
 
@@ -470,6 +466,7 @@ export function SongForm({
                       </div>
                     </div>
                   )}
+                  <DefaultFieldToggle checked={createDefault} onChange={setCreateDefault} />
                   {createError && <p className="type-meta text-danger">{createError}</p>}
                   <Button type="button" onClick={handleCreateField}>
                     Add field to song
@@ -482,10 +479,18 @@ export function SongForm({
           )}
         </section>
 
+        <LyricsEditor
+          items={items}
+          onChange={(next) => {
+            markDirty();
+            setItems(next);
+          }}
+        />
+
         {error && <p className="type-body text-danger">{error}</p>}
       </div>
 
-      <StickyFooterAction aboveAdminNav>
+      <StickyFooterAction>
         <div className="desktop:mx-auto desktop:max-w-[720px]">
           <Button type="submit" icon={Check} disabled={saving}>
             {saving ? "Saving…" : "Save song"}

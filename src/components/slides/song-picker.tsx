@@ -64,7 +64,7 @@ export function SongPicker({
           );
         })}
       </div>
-      <StickyFooterAction aboveAdminNav>
+      <StickyFooterAction>
         <Button
           icon={checked.length ? Plus : Check}
           disabled={checked.length === 0}

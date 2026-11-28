@@ -10,10 +10,24 @@ const isSelectType = (t: MetadataFieldType) => t === "single_select" || t === "m
 // Unlike createOrGetMetadataField (used while editing a song, where reusing an
 // existing field is the friendly behaviour), the Fields page is the place to
 // make a deliberate new field, so a name that already exists is an error.
+// Next position at the end of the default fields.
+async function nextDefaultOrder(supabase: Awaited<ReturnType<typeof createClient>>): Promise<number> {
+  const { data } = await supabase
+    .from("metadata_field_definitions")
+    .select("sort_order")
+    .eq("is_default", true)
+    .order("sort_order", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.sort_order ?? 0) + 1;
+}
+
 export async function createMetadataField(input: {
   name: string;
   type: MetadataFieldType;
   options?: string[];
+  /** Show on every song (a default field). */
+  isDefault?: boolean;
 }): Promise<{ data: MetadataFieldDefinition | null; error: string | null }> {
   const name = input.name.trim();
   if (!name) return { data: null, error: "Field name is required." };
@@ -40,7 +54,13 @@ export async function createMetadataField(input: {
 
   const { data, error } = await supabase
     .from("metadata_field_definitions")
-    .insert({ name, type: input.type, options, created_by: user?.id ?? null })
+    .insert({
+      name,
+      type: input.type,
+      options,
+      created_by: user?.id ?? null,
+      ...(input.isDefault ? { is_default: true, sort_order: await nextDefaultOrder(supabase) } : {}),
+    })
     .select("*")
     .single();
   if (error) return { data: null, error: error.message };

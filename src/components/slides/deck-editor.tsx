@@ -17,6 +17,7 @@ import { SongsPanel } from "./songs-panel";
 import { SlidePanel } from "./slide-panel";
 import { LookPanel } from "./look-panel";
 import { SlideThumb } from "./slide-thumb";
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
 // The slide deck editor: deck settings, songs and their sung order, a strip
 // of every slide (tap one to edit it), the look, and Save / Download.
@@ -42,6 +43,9 @@ export function DeckEditor({
   const [backgroundUrls, setBackgroundUrls] = useState(initialBackgroundUrls);
   const [selected, setSelected] = useState(0);
   const [picking, setPicking] = useState(false);
+  // Phones/tablets edit a slide in a bottom sheet right where it was tapped;
+  // desktop keeps the editor inline under the slide grid.
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingHouse, setSavingHouse] = useState(false);
@@ -198,7 +202,10 @@ export function DeckEditor({
                 <button
                   key={doc.slides[i].id}
                   type="button"
-                  onClick={() => setSelected(i)}
+                  onClick={() => {
+                    setSelected(i);
+                    if (!window.matchMedia("(min-width: 1200px)").matches) setSheetOpen(true);
+                  }}
                   aria-pressed={active}
                   aria-label={`Slide ${i + 1}`}
                   className={`space-y-1 rounded-md p-1 text-left transition-colors ${active ? "bg-primary/15 ring-2 ring-ring" : "hover:bg-secondary"}`}
@@ -210,7 +217,26 @@ export function DeckEditor({
             })}
           </div>
 
-          <SlidePanel doc={doc} index={selectedIndex} onChange={change} onSelect={setSelected} />
+          <div className="hidden desktop:block">
+            <SlidePanel doc={doc} index={selectedIndex} onChange={change} onSelect={setSelected} />
+          </div>
+
+          <Drawer open={sheetOpen} onOpenChange={setSheetOpen} showSwipeHandle>
+            <DrawerContent className="desktop:hidden">
+              <DrawerHeader className="sr-only">
+                <DrawerTitle>Edit slide {selectedIndex + 1}</DrawerTitle>
+                <DrawerDescription>Change this slide&apos;s text, move lines, or reorder it.</DrawerDescription>
+              </DrawerHeader>
+              <div className="max-h-[82dvh] space-y-3 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
+                {rendered[selectedIndex] && (
+                  <div className="mx-auto max-w-sm">
+                    <SlideThumb slide={rendered[selectedIndex]} style={style} backgroundUrl={bgUrl} />
+                  </div>
+                )}
+                <SlidePanel doc={doc} index={selectedIndex} onChange={change} onSelect={setSelected} />
+              </div>
+            </DrawerContent>
+          </Drawer>
 
           <div className="desktop:hidden">
             <LookPanel
@@ -230,7 +256,7 @@ export function DeckEditor({
         </div>
       </div>
 
-      <StickyFooterAction aboveAdminNav>
+      <StickyFooterAction>
         <div className="flex gap-3 desktop:mx-auto desktop:max-w-[760px]">
           <Button variant="secondary" icon={Save} disabled={saving || (!dirty && deckId !== null)} onClick={handleSave} className="flex-1">
             {saving ? "Saving…" : deckId ? (dirty ? "Save changes" : "Saved") : "Save deck"}

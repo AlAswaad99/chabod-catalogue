@@ -1,5 +1,6 @@
 "use client";
 
+import { clearOfflineData } from "@/lib/offline";
 import { useEffect, useRef } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
@@ -85,7 +86,7 @@ export function MoreSheet({ open, onClose }: MoreSheetProps) {
           />
         </div>
 
-        <form action="/api/auth/sign-out" method="post" className="border-t border-rule pb-[env(safe-area-inset-bottom)]">
+        <form action="/api/auth/sign-out" method="post" onSubmit={() => void clearOfflineData()} className="border-t border-rule pb-[env(safe-area-inset-bottom)]">
           <button type="submit" className="flex h-14 w-full items-center gap-2 pl-4 text-destructive">
             <LogOut size={20} strokeWidth={2} aria-hidden />
             <span className="type-body">Sign out</span>

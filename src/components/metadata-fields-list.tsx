@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
+import { DefaultFieldToggle } from "@/components/default-field-toggle";
 import type { MetadataFieldDefinition, MetadataFieldType } from "@/types/song";
 import type { FieldUsage } from "@/app/(app)/admin/metadata-fields/page";
 
@@ -72,6 +73,7 @@ export function MetadataFieldsList({
   const [createOptionInput, setCreateOptionInput] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [createDefault, setCreateDefault] = useState(false);
 
   function openAdd() {
     setAdding(true);
@@ -81,6 +83,7 @@ export function MetadataFieldsList({
     setCreateOptions([]);
     setCreateOptionInput("");
     setCreateError(null);
+    setCreateDefault(false);
   }
 
   function addCreateOption() {
@@ -117,7 +120,7 @@ export function MetadataFieldsList({
 
     setCreating(true);
     setCreateError(null);
-    const { data, error: err } = await createMetadataField({ name, type: createType, options });
+    const { data, error: err } = await createMetadataField({ name, type: createType, options, isDefault: createDefault });
     setCreating(false);
     if (err || !data) {
       setCreateError(err ?? "Couldn't create field.");
@@ -334,6 +337,7 @@ export function MetadataFieldsList({
                 </div>
               </div>
             )}
+            <DefaultFieldToggle checked={createDefault} onChange={setCreateDefault} />
             {createError && <p className="type-meta text-danger">{createError}</p>}
             <div className="flex items-center justify-between gap-4">
               <Button type="submit" fullWidth={false} className="px-6" disabled={creating}>
@@ -410,24 +414,10 @@ export function MetadataFieldsList({
                         )}
                       </div>
 
-                      <div className="space-y-2 rounded-md border border-rule p-3">
-                        <label className="flex cursor-pointer items-start gap-3">
-                          <input
-                            type="checkbox"
-                            checked={!!field.is_default}
-                            onChange={() => handleToggleDefault(field)}
-                            disabled={isPending}
-                            className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]"
-                          />
-                          <span className="space-y-0.5">
-                            <span className="type-body block text-ink">Show on every song</span>
-                            <span className="type-meta block">
-                              Its input is always on the add/edit song form and import drafts. Empty values aren&apos;t saved.
-                            </span>
-                          </span>
-                        </label>
+                      <div className="space-y-2">
+                        <DefaultFieldToggle checked={!!field.is_default} onChange={() => handleToggleDefault(field)} disabled={isPending} />
                         {field.is_default && defaults.length > 1 && (
-                          <div className="flex items-center justify-between gap-2 pl-8">
+                          <div className="flex items-center justify-between gap-2 pl-3">
                             <span className="type-meta">
                               Position {defaults.findIndex((f) => f.id === field.id) + 1} of {defaults.length} on the form
                             </span>

@@ -7,12 +7,26 @@ export interface CreateMetadataFieldInput {
   name: string;
   type: MetadataFieldType;
   options?: string[];
+  /** Show on every song (a default field). Only applies when a new field is created. */
+  isDefault?: boolean;
 }
 
 // Case-insensitive create-or-reuse: if a field with this name already
 // exists, returns it instead of erroring, so admins typing an existing
 // field name during song entry don't fragment the catalogue with near
 // duplicates ("Voicing" vs "voicing").
+// Next position at the end of the default fields.
+async function nextDefaultOrder(supabase: Awaited<ReturnType<typeof createClient>>): Promise<number> {
+  const { data } = await supabase
+    .from("metadata_field_definitions")
+    .select("sort_order")
+    .eq("is_default", true)
+    .order("sort_order", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.sort_order ?? 0) + 1;
+}
+
 export async function createOrGetMetadataField(
   input: CreateMetadataFieldInput,
 ): Promise<{ data: MetadataFieldDefinition | null; error: string | null }> {
@@ -44,6 +58,7 @@ export async function createOrGetMetadataField(
       type: input.type,
       options: input.type === "single_select" || input.type === "multi_select" ? (input.options ?? []) : [],
       created_by: user?.id ?? null,
+      ...(input.isDefault ? { is_default: true, sort_order: await nextDefaultOrder(supabase) } : {}),
     })
     .select("*")
     .single();

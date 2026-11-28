@@ -1,5 +1,6 @@
 "use client";
 
+import { clearOfflineData } from "@/lib/offline";
 import { LogOut, Moon, Sun } from "lucide-react";
 import NumberFlow from "@number-flow/react";
 import { Wordmark } from "@/components/ui/wordmark";
@@ -28,7 +29,7 @@ export function CatalogueHeader({ isAdmin, songCount }: { isAdmin: boolean; song
               aria-label="Toggle theme"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             />
-            <form action="/api/auth/sign-out" method="post">
+            <form action="/api/auth/sign-out" method="post" onSubmit={() => void clearOfflineData()}>
               <Button variant="icon" icon={LogOut} type="submit" aria-label="Sign out" />
             </form>
           </>

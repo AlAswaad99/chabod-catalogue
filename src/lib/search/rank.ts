@@ -1,3 +1,4 @@
+import { foldForSearch } from "./geez";
 import type { LyricsSection, MetadataFieldDefinition, Song, SongMetadata } from "@/types/song";
 
 // The catalogue list ships only what search and the row need — lyrics are
@@ -12,9 +13,8 @@ export interface SearchableSong {
 }
 
 // Result tiers, in display order (redesign decisions.md Q4 / §4.2): title
-// or number matches first, then lyrics, then field values. Plain
-// case-insensitive substring matching — Ge'ez letter-variant normalization
-// (ሀ/ሃ/ሐ/ኀ, ሰ/ሠ) is explicitly deferred.
+// or number matches first, then lyrics, then field values. Substring
+// matching that ignores case and Ge'ez letter variants (see ./geez.ts).
 export type SearchTier = 0 | 1 | 2;
 
 export interface Snippet {
@@ -35,8 +35,10 @@ export interface SearchMatch {
 const SNIPPET_CHARS_BEFORE = 16;
 const SNIPPET_CHARS_AFTER = 60;
 
+// Case-insensitive and Ge'ez-variant-insensitive (ሀ/ሐ/ኀ/ሃ, ሰ/ሠ, አ/ዐ, ጸ/ፀ).
+// Folding keeps string length, so the returned index is valid in `haystack`.
 function indexOfCi(haystack: string, needle: string): number {
-  return haystack.toLowerCase().indexOf(needle.toLowerCase());
+  return foldForSearch(haystack).indexOf(foldForSearch(needle));
 }
 
 function formatFieldValue(value: string | number | string[]): string {

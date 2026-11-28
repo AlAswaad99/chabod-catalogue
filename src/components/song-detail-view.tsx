@@ -4,7 +4,7 @@ import { Maximize2, Minimize2, Pencil } from "lucide-react";
 import { useFullscreen } from "@/lib/fullscreen";
 import { SongAttachmentsManager } from "@/components/song-attachments-manager";
 import { SongLyrics } from "@/components/song-lyrics";
-import { SongExportMenu } from "@/components/song-export-menu";
+import { SongExportMenu, SongMoreMenu } from "@/components/song-export-menu";
 import { SongDesktopSidebar } from "@/components/song-desktop-sidebar";
 import { ReadingSizeControl } from "@/components/reading-size-control";
 import { TopBar } from "@/components/ui/top-bar";
@@ -72,27 +72,30 @@ export function SongDetailView({
           backHref="/catalogue"
           noBorder
           right={
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 desktop:gap-2">
               <ReadingSizeControl />
-              <Button
-                variant="icon"
-                icon={Maximize2}
-                onClick={() => setFullscreen(true)}
-                aria-label="Read fullscreen"
-              />
+              {/* Phone/tablet: edit stays one tap away; fullscreen and export live in "⋯". */}
+              {isAdmin && (
+                <div className="desktop:hidden">
+                  <Button variant="icon" icon={Pencil} href={`/admin/songs/${song.id}/edit`} aria-label="Edit song" />
+                </div>
+              )}
+              <div className="desktop:hidden">
+                <SongMoreMenu
+                  song={song}
+                  details={metaFields.map((f) => ({ name: f.name, value: f.value }))}
+                  isAdmin={isAdmin}
+                  onFullscreen={() => setFullscreen(true)}
+                />
+              </div>
+              {/* Desktop: room for everything, labelled. */}
+              <div className="hidden desktop:block">
+                <Button variant="icon" icon={Maximize2} onClick={() => setFullscreen(true)} aria-label="Read fullscreen" />
+              </div>
               {isAdmin && (
                 <>
-                  <SongExportMenu
-                    song={song}
-                    details={metaFields.map((f) => ({ name: f.name, value: f.value }))}
-                  />
-                  <div className="desktop:hidden">
-                    <Button
-                      variant="icon"
-                      icon={Pencil}
-                      href={`/admin/songs/${song.id}/edit`}
-                      aria-label="Edit song"
-                    />
+                  <div className="hidden desktop:block">
+                    <SongExportMenu song={song} details={metaFields.map((f) => ({ name: f.name, value: f.value }))} />
                   </div>
                   <div className="hidden desktop:block">
                     <Button

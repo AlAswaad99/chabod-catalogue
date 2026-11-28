@@ -3,6 +3,7 @@ import { getSessionUser } from "@/lib/auth";
 import { ToastProvider } from "@/components/ui/toast";
 import { FullscreenProvider } from "@/lib/fullscreen";
 import { AdminShell } from "@/components/admin-shell";
+import { OfflineSync } from "@/components/offline/offline-sync";
 
 // The nav-restructure fix: members get no persistent chrome from this
 // layout at all (their header/back-button live in each screen itself,
@@ -21,6 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <FullscreenProvider>
       <ToastProvider>
+        <OfflineSync />
         {user.isAdmin ? <AdminShell phoneNumber={phoneNumber}>{children}</AdminShell> : children}
       </ToastProvider>
     </FullscreenProvider>

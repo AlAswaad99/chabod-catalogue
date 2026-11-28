@@ -1,0 +1,151 @@
+"use client";
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, WifiOff } from "lucide-react";
+import { readOfflineSongs, type OfflinePayload } from "@/lib/offline";
+import { searchSongs } from "@/lib/search/rank";
+import { SongLyrics } from "@/components/song-lyrics";
+import { ReadingSizeControl } from "@/components/reading-size-control";
+import { SearchBar } from "@/components/ui/search-bar";
+import { Wordmark } from "@/components/ui/wordmark";
+import { Button } from "@/components/ui/button";
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+function songIdFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get("song");
+}
+
+// "Saved songs": the catalogue as last saved on this device, readable with no
+// connection. Opening a song swaps the view in place (history.pushState), so
+// nothing here ever needs the network.
+export function OfflineSongs() {
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+  const [data, setData] = useState<OfflinePayload | null | undefined>(undefined);
+  const [songId, setSongId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    readOfflineSongs().then((d) => {
+      if (alive) setData(d);
+    });
+    const fromUrl = songIdFromUrl();
+    // The URL is only known in the browser; read it once after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (fromUrl) setSongId(fromUrl);
+    const onPop = () => setSongId(songIdFromUrl());
+    window.addEventListener("popstate", onPop);
+    return () => {
+      alive = false;
+      window.removeEventListener("popstate", onPop);
+    };
+  }, []);
+
+  const songs = useMemo(() => data?.songs ?? [], [data]);
+  const results = useMemo(
+    () =>
+      searchSongs(
+        songs.map((s) => ({ ...s, metadata: {} })),
+        [],
+        query,
+      ),
+    [songs, query],
+  );
+  const song = songId ? songs.find((s) => s.id === songId) : undefined;
+
+  function open(id: string | null) {
+    setSongId(id);
+    window.history.pushState(null, "", id ? `/offline?song=${id}` : "/offline");
+    window.scrollTo(0, 0);
+  }
+
+  const banner = (
+    <div className="flex items-center gap-2 border-b border-rule bg-surface px-4 py-2" role="status">
+      <WifiOff size={16} className="shrink-0 text-brand" aria-hidden />
+      <p className="type-meta min-w-0 flex-1">
+        {online ? "You're back online." : "You're offline."}{" "}
+        {data?.generatedAt
+          ? `Songs saved ${new Date(data.generatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`
+          : ""}
+      </p>
+      {online && (
+        <a href="/catalogue" className="type-meta shrink-0 font-semibold text-brand">
+          Open catalogue
+        </a>
+      )}
+    </div>
+  );
+
+  if (data === undefined) return <div className="min-h-dvh" />;
+
+  if (!data) {
+    return (
+      <div className="min-h-dvh">
+        {banner}
+        <div className="flex min-h-[70dvh] flex-col items-center justify-center gap-3 px-6 text-center">
+          <WifiOff size={32} strokeWidth={1.6} className="text-brand" aria-hidden />
+          <p className="type-heading text-ink">No songs saved yet</p>
+          <p className="type-body text-muted-foreground">
+            Open the catalogue once while connected and the songs are saved on this phone automatically.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (song) {
+    return (
+      <div className="min-h-dvh pb-10">
+        {banner}
+        <header className="flex h-[60px] items-center gap-2 px-4">
+          <Button variant="icon" icon={ArrowLeft} aria-label="Back to saved songs" onClick={() => open(null)} />
+          <div className="flex-1" />
+          <ReadingSizeControl />
+        </header>
+        <div className="space-y-1 border-b border-rule px-5 pb-4">
+          <p className="type-mono text-muted-foreground">No. {String(song.number).padStart(3, "0")}</p>
+          <h1 className="type-song-title text-ink">{song.title}</h1>
+          {song.details.length > 0 && (
+            <p className="type-meta pt-1">{song.details.map((d) => `${d.name}: ${d.value}`).join(" · ")}</p>
+          )}
+        </div>
+        <SongLyrics sections={song.lyrics} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh pb-10">
+      {banner}
+      <header className="flex h-14 items-center justify-between px-4">
+        <Wordmark size={22} />
+        <span className="type-meta">{songs.length} saved songs</span>
+      </header>
+      <div className="sticky top-0 z-10 bg-ground px-4 pb-3">
+        <SearchBar value={query} onChange={setQuery} placeholder="Search title or lyrics…" />
+      </div>
+      <div className="px-4">
+        {results.map(({ song: s }) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => open(s.id)}
+            className="grid w-full grid-cols-[52px_1fr] items-start gap-2 border-b border-rule py-3 text-left"
+          >
+            <span className="type-mono pt-0.5 text-muted-foreground">{String(s.number).padStart(3, "0")}</span>
+            <span className="type-list-title truncate text-ink">{s.title}</span>
+          </button>
+        ))}
+        {results.length === 0 && <p className="type-meta py-10 text-center">No saved song matches “{query.trim()}”.</p>}
+      </div>
+    </div>
+  );
+}

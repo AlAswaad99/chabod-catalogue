@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { clearOfflineData } from "@/lib/offline";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Button } from "@/components/ui/button";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -40,6 +41,12 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   const fullPhone = `+251${phoneDigits}`;
+
+  // Whoever reaches the login screen is signed out: drop any songs saved on
+  // this device for offline reading by the previous session.
+  useEffect(() => {
+    void clearOfflineData();
+  }, []);
 
   useEffect(() => {
     if (step.name !== "otp") return;

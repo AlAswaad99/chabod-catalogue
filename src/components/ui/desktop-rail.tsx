@@ -1,5 +1,6 @@
 "use client";
 
+import { clearOfflineData } from "@/lib/offline";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, LogOut, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
@@ -84,7 +85,7 @@ export function DesktopRail({ phoneNumber }: { phoneNumber: string | null }) {
           ]}
         />
         {phoneNumber && <p className="type-meta">{phoneNumber}</p>}
-        <form action="/api/auth/sign-out" method="post">
+        <form action="/api/auth/sign-out" method="post" onSubmit={() => void clearOfflineData()}>
           <button type="submit" className="flex h-11 w-full items-center gap-2 text-destructive">
             <LogOut size={18} strokeWidth={2} aria-hidden />
             <span className="type-body">Sign out</span>

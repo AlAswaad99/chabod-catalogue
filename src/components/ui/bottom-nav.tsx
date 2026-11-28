@@ -13,6 +13,8 @@ interface BottomNavProps {
    * split-view's 380px list column means BottomNav spans under it only,
    * not the full viewport width (§4.10). */
   constrainWidthAtTablet?: boolean;
+  /** The reading screen hides the nav on phones (tablet and up keep it). */
+  hideOnPhone?: boolean;
 }
 
 // Swaps the icon for a spinner while its link's navigation is in flight, so a
@@ -28,14 +30,14 @@ function NavIcon({ icon: Icon, strokeWidth = 1.9 }: { icon: LucideIcon; strokeWi
 
 // Admin, mobile/tablet only (§3.14) — hidden at the desktop breakpoint,
 // where DesktopRail takes over both this and MoreSheet.
-export function BottomNav({ moreOpen, onToggleMore, moreButtonRef, constrainWidthAtTablet }: BottomNavProps) {
+export function BottomNav({ moreOpen, onToggleMore, moreButtonRef, constrainWidthAtTablet, hideOnPhone }: BottomNavProps) {
   const pathname = usePathname();
   const catalogueActive = pathname === "/catalogue" && !moreOpen;
 
   return (
     <nav
       aria-label="Primary"
-      className={`fixed bottom-0 left-0 z-30 grid h-[72px] grid-cols-3 border-t border-rule bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur desktop:hidden ${
+      className={`fixed bottom-0 left-0 z-30 ${hideOnPhone ? "hidden tablet:grid" : "grid"} h-[72px] grid-cols-3 border-t border-rule bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur desktop:hidden ${
         constrainWidthAtTablet ? "right-auto w-full tablet:w-[380px] tablet:border-r" : "right-0"
       }`}
     >

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3c75a"/>
+      <stop offset="0.6" stop-color="#ea8a34"/>
+      <stop offset="1" stop-color="#d9542a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#0f1a16"/>
+  <text x="256" y="330" text-anchor="middle" font-family="Noto Serif Ethiopic, Nyala, Ebrima, serif" font-size="260" font-weight="700" fill="url(#mark)">ካ</text>
+</svg>

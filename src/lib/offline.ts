@@ -1,0 +1,44 @@
+// Shared names for the offline copy of the catalogue (see public/sw.js and
+// components/offline/*). Client-only helpers.
+
+import type { LyricsSection } from "@/types/song";
+
+export const OFFLINE_DATA_CACHE = "chabod-offline-data";
+export const OFFLINE_DATA_URL = "/api/offline/songs";
+export const OFFLINE_SYNCED_AT_KEY = "chabod-offline-synced-at";
+
+export interface OfflineSong {
+  id: string;
+  number: number;
+  title: string;
+  lyrics: LyricsSection[];
+  details: { name: string; value: string }[];
+}
+
+export interface OfflinePayload {
+  generatedAt: string;
+  songs: OfflineSong[];
+}
+
+export async function readOfflineSongs(): Promise<OfflinePayload | null> {
+  if (typeof caches === "undefined") return null;
+  try {
+    const res = await caches.match(OFFLINE_DATA_URL);
+    return res ? ((await res.json()) as OfflinePayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes everything saved for offline use (on sign-out / at the login screen). */
+export async function clearOfflineData(): Promise<void> {
+  try {
+    localStorage.removeItem(OFFLINE_SYNCED_AT_KEY);
+  } catch {}
+  if (typeof caches === "undefined") return;
+  try {
+    for (const key of await caches.keys()) {
+      if (key.startsWith("chabod-pages") || key === OFFLINE_DATA_CACHE) await caches.delete(key);
+    }
+  } catch {}
+}

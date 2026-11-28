@@ -19,6 +19,17 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
   // else it still spans the full width below the desktop breakpoint.
   const isSplitViewRoute = pathname === "/catalogue" || pathname.startsWith("/songs/");
 
+  // Screens where the bottom nav would only steal space on a phone:
+  //  • focus (editing) screens have their own Save bar and a ✕/← in the top
+  //    bar, so the nav is hidden below the desktop breakpoint;
+  //  • the reading screen hides it on phones only (on tablets it sits under
+  //    the list column and costs the lyrics nothing).
+  const isFocusRoute =
+    /^\/admin\/songs\/(new|[^/]+\/edit)$/.test(pathname) ||
+    pathname === "/admin/import" ||
+    /^\/admin\/slides\/[^/]+$/.test(pathname);
+  const isReadingRoute = pathname.startsWith("/songs/");
+
   // Song detail's reading focus mode hides all admin chrome — DesktopRail,
   // BottomNav, MoreSheet — so the reading column gets the full screen.
   if (fullscreen) {
@@ -28,13 +39,22 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
   return (
     <>
       <DesktopRail phoneNumber={phoneNumber} />
-      <div className="pb-[72px] desktop:pb-0 desktop:pl-[232px]">{children}</div>
-      <BottomNav
-        moreOpen={moreOpen}
-        onToggleMore={() => setMoreOpen((v) => !v)}
-        moreButtonRef={moreButtonRef}
-        constrainWidthAtTablet={isSplitViewRoute}
-      />
+      <div
+        className={`desktop:pb-0 desktop:pl-[232px] ${
+          isFocusRoute ? "" : isReadingRoute ? "tablet:pb-[72px]" : "pb-[72px]"
+        }`}
+      >
+        {children}
+      </div>
+      {!isFocusRoute && (
+        <BottomNav
+          moreOpen={moreOpen}
+          onToggleMore={() => setMoreOpen((v) => !v)}
+          moreButtonRef={moreButtonRef}
+          constrainWidthAtTablet={isSplitViewRoute}
+          hideOnPhone={isReadingRoute}
+        />
+      )}
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} triggerRef={moreButtonRef} />
     </>
   );
