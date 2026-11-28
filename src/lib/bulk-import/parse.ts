@@ -27,7 +27,7 @@ export interface KnownField {
 //
 // 1. The plain layout the app exports (src/lib/export/song-text.ts):
 //
-//      ክብር ይሁን            ← title
+//      ክብር ይሁን            ← title (or a "Title: ክብር ይሁን" line)
 //      No. 14               ← optional song number
 //      Key: G               ← optional "Label: value" details
 //
@@ -238,17 +238,33 @@ function dedent(lines: string[]): string {
   return lines.map((l) => l.slice(indent)).join("\n");
 }
 
-// The header is the first paragraph when every line after its first is a
-// "No. 14" or "Label: value" line. Only then is its first line the title.
+const isHeaderLine = (l: string) => NUMBER_LINE.test(l) || LABEL_LINE.test(l);
+const titleLabel = (l: string) => l.match(LABEL_LINE)?.[1].trim().toLowerCase() === "title";
+
+// The header is the first paragraph when either
+//   • every line after its first is a "No. 14" or "Label: value" line — the
+//     first line is then the title (the layout the app exports); or
+//   • every line is a "No." / "Label: value" line and one of them is
+//     "Title: …" — so "Title: ድነት" alone on top works too.
 function readHeader(paragraphs: string[][]): {
   title: string;
   number: number | null;
   labels: { label: string; value: string }[];
 } | null {
-  const first = paragraphs[0];
-  if (!first || first.length < 2) return null;
-  const rest = first.slice(1).map((l) => l.trim());
-  if (!rest.every((l) => NUMBER_LINE.test(l) || LABEL_LINE.test(l))) return null;
+  const first = paragraphs[0]?.map((l) => l.trim());
+  if (!first) return null;
+
+  let title: string;
+  let rest: string[];
+  if (first.every(isHeaderLine) && first.some(titleLabel)) {
+    title = first.find(titleLabel)!.match(LABEL_LINE)![2].trim();
+    rest = first.filter((l) => !titleLabel(l));
+  } else if (first.length >= 2 && first.slice(1).every(isHeaderLine)) {
+    title = first[0];
+    rest = first.slice(1);
+  } else {
+    return null;
+  }
 
   let number: number | null = null;
   const labels: { label: string; value: string }[] = [];
@@ -261,7 +277,7 @@ function readHeader(paragraphs: string[][]): {
     const m = line.match(LABEL_LINE)!;
     labels.push({ label: m[1].trim(), value: m[2].trim() });
   }
-  return { title: first[0].trim(), number, labels };
+  return { title, number, labels };
 }
 
 function parseLyrics(paragraphs: string[][]): LyricsSection[] {
