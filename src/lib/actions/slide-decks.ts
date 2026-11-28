@@ -1,0 +1,82 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database";
+import { withStyleDefaults, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
+
+// Saved slide decks and the slide "house style". Admin-only: RLS on
+// slide_decks / app_settings enforces it (migration 20261129010000).
+
+const HOUSE_STYLE_KEY = "slide_house_style";
+
+export interface DeckSummary {
+  id: string;
+  title: string;
+  service_date: string | null;
+  updated_at: string;
+  songCount: number;
+}
+
+export async function saveDeck(
+  id: string | null,
+  doc: DeckDoc,
+): Promise<{ data: { id: string } | null; error: string | null }> {
+  const supabase = await createClient();
+  const row = {
+    title: doc.title.trim() || "Untitled deck",
+    service_date: doc.date || null,
+    doc: doc as unknown as Json,
+  };
+
+  if (id) {
+    const { error } = await supabase.from("slide_decks").update(row).eq("id", id);
+    if (error) return { data: null, error: error.message };
+    revalidatePath("/admin/slides");
+    return { data: { id }, error: null };
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data, error } = await supabase
+    .from("slide_decks")
+    .insert({ ...row, created_by: user?.id ?? null })
+    .select("id")
+    .single();
+  if (error || !data) return { data: null, error: error?.message ?? "Couldn't save the deck." };
+  revalidatePath("/admin/slides");
+  return { data: { id: data.id }, error: null };
+}
+
+export async function duplicateDeck(id: string): Promise<{ data: { id: string } | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data: source, error } = await supabase.from("slide_decks").select("title, doc").eq("id", id).single();
+  if (error || !source) return { data: null, error: error?.message ?? "Deck not found." };
+
+  const doc = source.doc as unknown as DeckDoc;
+  const copy: DeckDoc = { ...doc, title: `${doc.title || source.title} (copy)` };
+  return saveDeck(null, copy);
+}
+
+export async function deleteDeck(id: string): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("slide_decks").delete().eq("id", id);
+  if (!error) revalidatePath("/admin/slides");
+  return { error: error?.message ?? null };
+}
+
+export async function getHouseStyle(): Promise<DeckStyle> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("app_settings").select("value").eq("key", HOUSE_STYLE_KEY).maybeSingle();
+  return withStyleDefaults((data?.value as Partial<DeckStyle> | undefined) ?? null);
+}
+
+export async function saveHouseStyle(style: DeckStyle): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("app_settings")
+    .upsert({ key: HOUSE_STYLE_KEY, value: style as unknown as Json });
+  if (!error) revalidatePath("/admin/slides");
+  return { error: error?.message ?? null };
+}

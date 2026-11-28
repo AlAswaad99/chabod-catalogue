@@ -1,92 +1,112 @@
 import PptxGenJS from "pptxgenjs";
-import type { SlideDeckSpec } from "./types";
-import { chunkLines } from "./chunk-lines";
+import type { DeckStyle, RenderSlide } from "./types";
 
-// Measurements and colors lifted from the choir's own reference deck
-// ("Chabod Meskerem Ale! Yahweh, Betalakenetu"), so generated decks match
-// their existing house style: plain white background, bold black text,
-// a thin accent-colored divider line under each title.
-const CHOIR_NAME = "ካቦድ መዘምራን";
-const COLOR_TEXT = "000000";
-const COLOR_ACCENT = "158158";
-const COLOR_BACKGROUND = "FFFFFF";
-
+// Geometry lifted from the choir's own reference deck ("Chabod Meskerem Ale!
+// Yahweh, Betalakenetu"); the default style reproduces it exactly: plain white
+// background, bold black text, a thin accent divider under each title.
 const TITLE_BOX = { x: 1.27, y: 0.81, w: 9.32, h: 2.24 };
-const DIVIDER_LINE = { x: 1.11, y: 3.06, w: 3.69, y2: 3.06 };
+const DIVIDER_LINE = { x: 1.11, y: 3.06, w: 3.69 };
 const SUBTITLE_BOX = { x: 1.27, y: 3.29, w: 9.32, h: 0.87 };
 const DATE_BOX = { x: 7.08, y: 5.02, w: 2.57, h: 0.51 };
 const LYRICS_BOX = { x: 0, y: 0.25, w: 10, h: 5.38 };
 
-function titleFontSize(text: string): number {
+// Centred title layout (16:9 slide is 10 × 5.625 in).
+const C_TITLE_BOX = { x: 0.5, y: 1.0, w: 9.0, h: 2.0 };
+const C_DIVIDER = { x: 3.5, y: 3.12, w: 3.0 };
+const C_SUBTITLE_BOX = { x: 0.5, y: 3.3, w: 9.0, h: 0.8 };
+const C_DATE_BOX = { x: 0.5, y: 4.4, w: 9.0, h: 0.5 };
+
+const hex = (c: string) => c.replace(/^#/, "").toUpperCase();
+
+function autoTitleSize(text: string): number {
   if (text.length <= 6) return 80;
   if (text.length <= 12) return 60;
   if (text.length <= 20) return 46;
   return 36;
 }
 
-function addTitleSlide(pres: PptxGenJS, title: string, subtitle: string, date?: string) {
+interface Ctx {
+  pres: PptxGenJS;
+  style: DeckStyle;
+  /** "image/png;base64,…" for pptxgenjs, or null. */
+  backgroundData: string | null;
+}
+
+function newSlide({ pres, style, backgroundData }: Ctx) {
   const slide = pres.addSlide();
-  slide.background = { color: COLOR_BACKGROUND };
+  slide.background = backgroundData ? { data: backgroundData } : { color: hex(style.backgroundColor) };
+  return slide;
+}
+
+const font = (style: DeckStyle) => (style.fontFace ? { fontFace: style.fontFace } : {});
+
+function addTitleSlide(ctx: Ctx, title: string, subtitle: string, date?: string) {
+  const { pres, style } = ctx;
+  const slide = newSlide(ctx);
+  const centered = style.titleLayout === "centered";
+  const align = centered ? "center" : "left";
 
   slide.addText(title, {
-    ...TITLE_BOX,
+    ...(centered ? C_TITLE_BOX : TITLE_BOX),
+    ...font(style),
     isTextBox: true,
-    fontSize: titleFontSize(title),
+    fontSize: style.titleFontSize > 0 ? style.titleFontSize : autoTitleSize(title),
     bold: true,
-    color: COLOR_TEXT,
-    align: "left",
+    color: hex(style.textColor),
+    align,
     valign: "bottom",
     fit: "shrink",
     margin: 0,
   });
 
+  const line = centered ? C_DIVIDER : DIVIDER_LINE;
   slide.addShape(pres.ShapeType.line, {
-    x: DIVIDER_LINE.x,
-    y: DIVIDER_LINE.y,
-    w: DIVIDER_LINE.w,
+    x: line.x,
+    y: centered ? C_DIVIDER.y : 3.06,
+    w: line.w,
     h: 0,
-    line: { color: COLOR_ACCENT, width: 0.75 },
+    line: { color: hex(style.accentColor), width: 0.75 },
   });
 
   slide.addText(subtitle, {
-    ...SUBTITLE_BOX,
+    ...(centered ? C_SUBTITLE_BOX : SUBTITLE_BOX),
+    ...font(style),
     isTextBox: true,
     fontSize: 41,
-    color: COLOR_TEXT,
-    align: "left",
+    color: hex(style.textColor),
+    align,
     valign: "top",
     margin: 0,
   });
 
   if (date) {
     slide.addText(date, {
-      ...DATE_BOX,
+      ...(centered ? C_DATE_BOX : DATE_BOX),
+      ...font(style),
       isTextBox: true,
       fontSize: 18,
       italic: true,
-      color: COLOR_ACCENT,
-      align: "left",
+      color: hex(style.accentColor),
+      align,
       valign: "top",
       margin: 0,
     });
   }
 }
 
-function addLyricsSlide(pres: PptxGenJS, lines: string[]) {
-  const slide = pres.addSlide();
-  slide.background = { color: COLOR_BACKGROUND };
-
+function addLyricsSlide(ctx: Ctx, lines: string[]) {
+  const { style } = ctx;
+  const slide = newSlide(ctx);
+  if (lines.length === 0) return;
   slide.addText(
-    lines.map((text, i) => ({
-      text,
-      options: { breakLine: i < lines.length - 1 },
-    })),
+    lines.map((text, i) => ({ text, options: { breakLine: i < lines.length - 1 } })),
     {
       ...LYRICS_BOX,
+      ...font(style),
       isTextBox: true,
-      fontSize: 54,
+      fontSize: style.lyricsFontSize,
       bold: true,
-      color: COLOR_TEXT,
+      color: hex(style.textColor),
       align: "center",
       valign: "top",
       fit: "shrink",
@@ -95,23 +115,20 @@ function addLyricsSlide(pres: PptxGenJS, lines: string[]) {
   );
 }
 
-export async function buildSlideDeck(spec: SlideDeckSpec): Promise<Buffer> {
+export async function buildSlideDeck(
+  slides: RenderSlide[],
+  style: DeckStyle,
+  backgroundData: string | null,
+): Promise<Buffer> {
   const pres = new PptxGenJS();
   pres.layout = "LAYOUT_16x9";
+  const ctx: Ctx = { pres, style, backgroundData };
 
-  addTitleSlide(pres, spec.deckTitle, CHOIR_NAME, spec.date);
-
-  for (const song of spec.songs) {
-    addTitleSlide(pres, song.title, CHOIR_NAME);
-    for (const section of song.sections) {
-      for (const chunk of chunkLines(section.text, spec.maxLinesPerSlide)) {
-        addLyricsSlide(pres, chunk);
-      }
-    }
+  for (const slide of slides) {
+    if (slide.kind === "title") addTitleSlide(ctx, slide.title, slide.subtitle, slide.date);
+    else if (slide.kind === "lyrics") addLyricsSlide(ctx, slide.lines);
+    else newSlide(ctx);
   }
 
-  addTitleSlide(pres, spec.closingPhrase, CHOIR_NAME);
-
-  const buffer = await pres.write({ outputType: "nodebuffer" });
-  return buffer as Buffer;
+  return (await pres.write({ outputType: "nodebuffer" })) as Buffer;
 }

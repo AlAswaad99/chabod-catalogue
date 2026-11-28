@@ -1,0 +1,29 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import type { LyricsSection } from "@/types/song";
+import type { DeckStyle } from "./types";
+
+export interface EditorSong {
+  id: string;
+  number: number;
+  title: string;
+  lyrics: LyricsSection[];
+  updated_at: string;
+}
+
+// Everything the deck editor needs besides the deck itself: the catalogue (for
+// the song picker and "this song changed" checks) and signed preview URLs for
+// any background images in use.
+export async function loadEditorData(styles: (DeckStyle | null)[]) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("songs").select("id, number, title, lyrics, updated_at").order("number");
+  const songs = (data ?? []) as unknown as EditorSong[];
+
+  const paths = [...new Set(styles.map((s) => s?.backgroundImagePath).filter(Boolean) as string[])];
+  const backgroundUrls: Record<string, string> = {};
+  if (paths.length > 0) {
+    const { data: signed } = await supabase.storage.from("slide-assets").createSignedUrls(paths, 60 * 60 * 6);
+    for (const s of signed ?? []) if (s.path && s.signedUrl) backgroundUrls[s.path] = s.signedUrl;
+  }
+  return { songs, backgroundUrls };
+}

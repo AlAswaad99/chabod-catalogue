@@ -61,6 +61,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      app_settings: {
+        Row: {
+          key: string;
+          updated_at: string;
+          value: Json;
+        };
+        Insert: {
+          key: string;
+          updated_at?: string;
+          value: Json;
+        };
+        Update: {
+          key?: string;
+          updated_at?: string;
+          value?: Json;
+        };
+        Relationships: [];
+      };
       metadata_field_definitions: {
         Row: {
           created_at: string;
@@ -134,6 +152,36 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      slide_decks: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          doc: Json;
+          id: string;
+          service_date: string | null;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          doc: Json;
+          id?: string;
+          service_date?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          doc?: Json;
+          id?: string;
+          service_date?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       songs: {
         Row: {

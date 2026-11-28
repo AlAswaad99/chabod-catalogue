@@ -69,7 +69,7 @@ export function DesktopRail({ phoneNumber }: { phoneNumber: string | null }) {
       <p className="type-section-label mt-6 px-5 pb-1">Admin tools</p>
       <nav className="space-y-0.5 px-3" aria-label="Admin tools">
         {TOOLS.map((tool) => (
-          <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href} />
+          <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href || pathname.startsWith(`${tool.href}/`)} />
         ))}
       </nav>
 
