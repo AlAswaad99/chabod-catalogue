@@ -28,11 +28,16 @@ export function SlideThumb({
   };
 
   if (slide.kind === "title") {
-    const centered = style.titleLayout === "centered";
+    const layoutClass =
+      style.titleLayout === "centered"
+        ? "items-center text-center"
+        : style.titleLayout === "right"
+          ? "items-end pr-[13%] text-right"
+          : "items-start pl-[13%]";
     const size = pt(style.titleFontSize > 0 ? style.titleFontSize : slide.title.length <= 12 ? 60 : 40);
     return (
       <div
-        className={`flex aspect-video flex-col justify-center overflow-hidden rounded-sm ring-1 ring-black/10 ${centered ? "items-center text-center" : "items-start pl-[13%]"}`}
+        className={`flex aspect-video flex-col justify-center overflow-hidden rounded-sm ring-1 ring-black/10 ${layoutClass}`}
         style={box}
       >
         <p className="line-clamp-2 font-bold leading-tight" style={{ fontSize: size }}>
@@ -52,7 +57,16 @@ export function SlideThumb({
   }
 
   return (
-    <div className="flex aspect-video flex-col items-center overflow-hidden rounded-sm px-[4%] pt-[4%] text-center ring-1 ring-black/10" style={box}>
+    <div
+      className={`flex aspect-video flex-col overflow-hidden rounded-sm py-[4%] ring-1 ring-black/10 ${
+        { top: "justify-start", middle: "justify-center", bottom: "justify-end" }[style.lyricsPosition] ?? "justify-start"
+      } ${
+        { left: "items-start px-[6%] text-left", center: "items-center px-[4%] text-center", right: "items-end px-[6%] text-right" }[
+          style.lyricsAlign
+        ] ?? "items-center px-[4%] text-center"
+      }`}
+      style={box}
+    >
       {slide.kind === "lyrics" &&
         slide.lines.map((line, i) => (
           <p key={i} className="font-bold leading-[1.15]" style={{ fontSize: pt(style.lyricsFontSize * 0.82) }}>

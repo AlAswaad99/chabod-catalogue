@@ -9,12 +9,20 @@ const DIVIDER_LINE = { x: 1.11, y: 3.06, w: 3.69 };
 const SUBTITLE_BOX = { x: 1.27, y: 3.29, w: 9.32, h: 0.87 };
 const DATE_BOX = { x: 7.08, y: 5.02, w: 2.57, h: 0.51 };
 const LYRICS_BOX = { x: 0, y: 0.25, w: 10, h: 5.38 };
+// Left/right aligned lyrics keep a margin from the slide edge.
+const LYRICS_BOX_INSET = { x: 0.5, y: 0.25, w: 9, h: 5.13 };
 
 // Centred title layout (16:9 slide is 10 × 5.625 in).
 const C_TITLE_BOX = { x: 0.5, y: 1.0, w: 9.0, h: 2.0 };
 const C_DIVIDER = { x: 3.5, y: 3.12, w: 3.0 };
 const C_SUBTITLE_BOX = { x: 0.5, y: 3.3, w: 9.0, h: 0.8 };
 const C_DATE_BOX = { x: 0.5, y: 4.4, w: 9.0, h: 0.5 };
+
+// Right-aligned title layout: the classic one mirrored.
+const R_TITLE_BOX = { x: 0.36, y: 0.81, w: 9.32, h: 2.24 };
+const R_DIVIDER = { x: 5.2, y: 3.06, w: 3.69 };
+const R_SUBTITLE_BOX = { x: 0.36, y: 3.29, w: 9.32, h: 0.87 };
+const R_DATE_BOX = { x: 0.36, y: 5.02, w: 9.32, h: 0.51 };
 
 const hex = (c: string) => c.replace(/^#/, "").toUpperCase();
 
@@ -43,11 +51,17 @@ const font = (style: DeckStyle) => (style.fontFace ? { fontFace: style.fontFace 
 function addTitleSlide(ctx: Ctx, title: string, subtitle: string, date?: string) {
   const { pres, style } = ctx;
   const slide = newSlide(ctx);
-  const centered = style.titleLayout === "centered";
-  const align = centered ? "center" : "left";
+  const layout = style.titleLayout;
+  const geo =
+    layout === "centered"
+      ? { title: C_TITLE_BOX, line: C_DIVIDER, subtitle: C_SUBTITLE_BOX, date: C_DATE_BOX, align: "center" as const }
+      : layout === "right"
+        ? { title: R_TITLE_BOX, line: R_DIVIDER, subtitle: R_SUBTITLE_BOX, date: R_DATE_BOX, align: "right" as const }
+        : { title: TITLE_BOX, line: DIVIDER_LINE, subtitle: SUBTITLE_BOX, date: DATE_BOX, align: "left" as const };
+  const align = geo.align;
 
   slide.addText(title, {
-    ...(centered ? C_TITLE_BOX : TITLE_BOX),
+    ...geo.title,
     ...font(style),
     isTextBox: true,
     fontSize: style.titleFontSize > 0 ? style.titleFontSize : autoTitleSize(title),
@@ -59,17 +73,16 @@ function addTitleSlide(ctx: Ctx, title: string, subtitle: string, date?: string)
     margin: 0,
   });
 
-  const line = centered ? C_DIVIDER : DIVIDER_LINE;
   slide.addShape(pres.ShapeType.line, {
-    x: line.x,
-    y: centered ? C_DIVIDER.y : 3.06,
-    w: line.w,
+    x: geo.line.x,
+    y: geo.line.y,
+    w: geo.line.w,
     h: 0,
     line: { color: hex(style.accentColor), width: 0.75 },
   });
 
   slide.addText(subtitle, {
-    ...(centered ? C_SUBTITLE_BOX : SUBTITLE_BOX),
+    ...geo.subtitle,
     ...font(style),
     isTextBox: true,
     fontSize: 41,
@@ -81,7 +94,7 @@ function addTitleSlide(ctx: Ctx, title: string, subtitle: string, date?: string)
 
   if (date) {
     slide.addText(date, {
-      ...(centered ? C_DATE_BOX : DATE_BOX),
+      ...geo.date,
       ...font(style),
       isTextBox: true,
       fontSize: 18,
@@ -101,14 +114,14 @@ function addLyricsSlide(ctx: Ctx, lines: string[]) {
   slide.addText(
     lines.map((text, i) => ({ text, options: { breakLine: i < lines.length - 1 } })),
     {
-      ...LYRICS_BOX,
+      ...(style.lyricsAlign === "center" ? LYRICS_BOX : LYRICS_BOX_INSET),
       ...font(style),
       isTextBox: true,
       fontSize: style.lyricsFontSize,
       bold: true,
       color: hex(style.textColor),
-      align: "center",
-      valign: "top",
+      align: style.lyricsAlign,
+      valign: style.lyricsPosition,
       fit: "shrink",
       margin: 0,
     },

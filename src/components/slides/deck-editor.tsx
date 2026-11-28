@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Save } from "lucide-react";
 import { addSongs, emptyDeck, newSongEntry, renderSlides, setMaxLines } from "@/lib/slides/deck-model";
-import type { DeckDoc, DeckStyle } from "@/lib/slides/types";
+import { withStyleDefaults, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
 import type { EditorSong } from "@/lib/slides/load";
 import { saveDeck, saveHouseStyle } from "@/lib/actions/slide-decks";
 import { useToast } from "@/components/ui/toast";
@@ -52,7 +52,8 @@ export function DeckEditor({
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const style = doc.style ?? houseStyle;
+  // Decks saved before a setting existed get its default.
+  const style = withStyleDefaults(doc.style ?? houseStyle);
   const rendered = useMemo(() => renderSlides(doc), [doc]);
   const bgUrl = style.backgroundImagePath ? backgroundUrls[style.backgroundImagePath] : null;
   const selectedIndex = Math.min(selected, doc.slides.length - 1);

@@ -4,7 +4,14 @@ export const CHOIR_NAME = "ካቦድ መዘምራን";
 
 // ── Look ──────────────────────────────────────────────────────────────────
 
-export type TitleLayout = "classic" | "centered";
+/** Title slides: "classic" = left aligned (the reference deck), "centered", or "right". */
+export type TitleLayout = "classic" | "centered" | "right";
+
+/** Where lyric (and custom text) slides place their lines vertically. */
+export type LyricsPosition = "top" | "middle" | "bottom";
+
+/** How lyric (and custom text) lines line up across the slide. */
+export type LyricsAlign = "left" | "center" | "right";
 
 export interface DeckStyle {
   /** PowerPoint font name; "" = PowerPoint's default. It must be installed on the presenting computer. */
@@ -19,6 +26,8 @@ export interface DeckStyle {
   /** Storage path in the slide-assets bucket, or null. */
   backgroundImagePath: string | null;
   titleLayout: TitleLayout;
+  lyricsPosition: LyricsPosition;
+  lyricsAlign: LyricsAlign;
 }
 
 // Matches the choir's reference deck, i.e. what the generator produced before
@@ -32,6 +41,8 @@ export const DEFAULT_STYLE: DeckStyle = {
   accentColor: "#158158",
   backgroundImagePath: null,
   titleLayout: "classic",
+  lyricsPosition: "top",
+  lyricsAlign: "center",
 };
 
 export const FONT_CHOICES: { value: string; label: string }[] = [

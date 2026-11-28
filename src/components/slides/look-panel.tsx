@@ -165,14 +165,43 @@ export function LookPanel({
         </div>
 
         <div className="space-y-1">
+          <p className="type-field-label">Lyrics across the slide</p>
+          <SegmentedControl
+            aria-label="Lyrics alignment"
+            value={style.lyricsAlign}
+            onChange={(v) => set({ lyricsAlign: v })}
+            options={[
+              { value: "left", label: "Left" },
+              { value: "center", label: "Centre" },
+              { value: "right", label: "Right" },
+            ]}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <p className="type-field-label">Lyrics up and down</p>
+          <SegmentedControl
+            aria-label="Lyrics position"
+            value={style.lyricsPosition}
+            onChange={(v) => set({ lyricsPosition: v })}
+            options={[
+              { value: "top", label: "Top" },
+              { value: "middle", label: "Middle" },
+              { value: "bottom", label: "Bottom" },
+            ]}
+          />
+        </div>
+
+        <div className="space-y-1">
           <p className="type-field-label">Title slides</p>
           <SegmentedControl
             aria-label="Title layout"
             value={style.titleLayout}
             onChange={(v) => set({ titleLayout: v })}
             options={[
-              { value: "classic", label: "Left aligned" },
-              { value: "centered", label: "Centred" },
+              { value: "classic", label: "Left" },
+              { value: "centered", label: "Centre" },
+              { value: "right", label: "Right" },
             ]}
           />
         </div>
