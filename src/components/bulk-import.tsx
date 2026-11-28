@@ -38,6 +38,9 @@ interface DraftState {
   details: Detail[];
   /** Blank = "highest number + 1" at save time. */
   numberInput: string;
+  /** The number came from a "No. N" line in the paste (not typed). If that
+   *  number is taken, the song quietly gets the next free one instead. */
+  numberFromPaste: boolean;
 }
 
 type EntryStatus =
@@ -87,7 +90,8 @@ function toDraftState(p: ParsedSongDraft): DraftState {
       fieldType: g.fieldType,
       value: g.value,
     })),
-    numberInput: "",
+    numberInput: p.number !== null ? String(p.number) : "",
+    numberFromPaste: p.number !== null,
   };
 }
 
@@ -354,6 +358,7 @@ export function BulkImport({
     entriesRef.current = entries;
   });
 
+  const knownFields = fieldDefs.map((f) => ({ name: f.name, type: f.type }));
   const hasText = rawText.trim().length > 0;
   const current = entries[Math.min(selected, entries.length - 1)] as Entry | undefined;
   const currentIndex = current ? entries.indexOf(current) : -1;
@@ -366,7 +371,7 @@ export function BulkImport({
       setRawStale(true);
       return;
     }
-    const parsed = parseBulkImportText(next);
+    const parsed = parseBulkImportText(next, knownFields);
     // Non-urgent: keeps typing in the textarea responsive on long pastes.
     startTransition(() => {
       setEntries((prev) => reconcile(prev, parsed));
@@ -374,7 +379,7 @@ export function BulkImport({
   }
 
   function rereadPastedText() {
-    const parsed = parseBulkImportText(rawText);
+    const parsed = parseBulkImportText(rawText, knownFields);
     setEntries((prev) => {
       const saved = prev.filter((e) => e.status.kind === "saved");
       const used = new Set<string>();
@@ -442,7 +447,7 @@ export function BulkImport({
         status: { kind: "pending" },
         saving: false,
         error: null,
-        draft: { title, titleIsGuess: true, items: after, details: [], numberInput: "" },
+        draft: { title, titleIsGuess: true, items: after, details: [], numberInput: "", numberFromPaste: false },
       };
       const out = [...prev];
       out.splice(index, 1, { ...e, edited: true, pendingRaw: null, draft: { ...e.draft, items: before } }, fresh);
@@ -459,12 +464,23 @@ export function BulkImport({
     const n = numberOf(entry.draft.numberInput);
     if (n === null) return null;
     const holder = songNumbers.find((s) => s.number === n);
+    if (holder && entry.draft.numberFromPaste) return null;
     if (holder) return `No. ${n} is already used by “${holder.title}”.`;
     const other = entries.find(
       (e) => e.key !== entry.key && e.status.kind === "pending" && numberOf(e.draft.numberInput) === n,
     );
     if (other) return `No. ${n} is also typed on “${other.draft.title || "another draft"}”.`;
     return null;
+  }
+
+  // "No. 14" came from the paste but No. 14 is taken: say so, save as blank.
+  function pastedNumberNote(entry: Entry): string | null {
+    if (!entry.draft.numberFromPaste) return null;
+    const n = numberOf(entry.draft.numberInput);
+    const holder = n === null ? undefined : songNumbers.find((s) => s.number === n);
+    return holder
+      ? `No. ${n} from the pasted text is already used by “${holder.title}”, so this song gets the next free number.`
+      : null;
   }
 
   function problemFor(entry: Entry): string | null {
@@ -492,7 +508,8 @@ export function BulkImport({
     }
 
     patchEntry(key, { saving: true, error: null });
-    const { id, number, error } = await commitDraft(entry.draft, numberOf(entry.draft.numberInput) ?? undefined);
+    const typed = pastedNumberNote(entry) ? null : numberOf(entry.draft.numberInput);
+    const { id, number, error } = await commitDraft(entry.draft, typed ?? undefined);
     if (error || id === null || number === null) {
       patchEntry(key, { saving: false, error: error ?? "Couldn't save song." });
       return false;
@@ -530,8 +547,9 @@ export function BulkImport({
   const pasteNode = (
     <div className="flex h-full flex-col gap-3">
       <p className="type-meta">
-        Paste one or more songs. Two blank lines start a new song; a run of 🎤 lines (e.g. 🎤Key, G) becomes that
-        song&apos;s details. The editor updates as you type.
+        Paste one or more songs. Put the title first, then optional “No. 14” and “Key: G” lines, then the lyrics:
+        numbered verses (“1.”) and “አዝ” for the chorus (on its own, it repeats the chorus). Separate songs with
+        “---” or two blank lines. The editor updates as you type.
       </p>
       {/* TextArea wraps itself in a div; this makes that wrapper and the textarea fill the pane. */}
       <div className="flex min-h-0 flex-1 flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
@@ -635,6 +653,7 @@ export function BulkImport({
           count={entries.length}
           fieldDefs={fieldDefs}
           clash={clashFor(current)}
+          pastedNote={pastedNumberNote(current)}
           nextNumber={Math.max(0, ...songNumbers.map((s) => s.number)) + 1}
           canMergeNext={currentIndex < entries.length - 1 && entries[currentIndex + 1].status.kind === "pending"}
           onPatch={(patch) => patchDraft(current.key, patch)}
@@ -708,6 +727,7 @@ function DraftEditor({
   count,
   fieldDefs,
   clash,
+  pastedNote,
   nextNumber,
   canMergeNext,
   onPatch,
@@ -723,6 +743,7 @@ function DraftEditor({
   count: number;
   fieldDefs: MetadataFieldDefinition[];
   clash: string | null;
+  pastedNote: string | null;
   nextNumber: number;
   canMergeNext: boolean;
   onPatch: (patch: Partial<DraftState>) => void;
@@ -770,7 +791,7 @@ function DraftEditor({
           label="Song number"
           inputMode="numeric"
           value={draft.numberInput}
-          onChange={(e) => onPatch({ numberInput: e.target.value.replace(/[^\d]/g, "").slice(0, 4) })}
+          onChange={(e) => onPatch({ numberInput: e.target.value.replace(/[^\d]/g, "").slice(0, 4), numberFromPaste: false })}
           placeholder={String(nextNumber)}
           compact
           className="w-[140px] font-mono"
@@ -782,6 +803,8 @@ function DraftEditor({
             ? `Enter a whole number from 1 to ${MAX_NUMBER}.`
             : clash
               ? `${clash} Pick another number, or leave it blank.`
+              : pastedNote
+                ? pastedNote
               : n !== null
                 ? `No. ${n} is free.`
                 : `Leave blank to use the next free number (currently No. ${nextNumber}).`}

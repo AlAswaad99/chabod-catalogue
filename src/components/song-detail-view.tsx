@@ -4,6 +4,7 @@ import { Maximize2, Minimize2, Pencil } from "lucide-react";
 import { useFullscreen } from "@/lib/fullscreen";
 import { SongAttachmentsManager } from "@/components/song-attachments-manager";
 import { SongLyrics } from "@/components/song-lyrics";
+import { SongExportMenu } from "@/components/song-export-menu";
 import { SongDesktopSidebar } from "@/components/song-desktop-sidebar";
 import { ReadingSizeControl } from "@/components/reading-size-control";
 import { TopBar } from "@/components/ui/top-bar";
@@ -81,6 +82,10 @@ export function SongDetailView({
               />
               {isAdmin && (
                 <>
+                  <SongExportMenu
+                    song={song}
+                    details={metaFields.map((f) => ({ name: f.name, value: f.value }))}
+                  />
                   <div className="desktop:hidden">
                     <Button
                       variant="icon"

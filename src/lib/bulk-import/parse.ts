@@ -1,4 +1,4 @@
-import type { LyricsSection, MetadataFieldType } from "@/types/song";
+import type { LyricsSection, LyricsSectionType, MetadataFieldType } from "@/types/song";
 
 export interface MetadataGuess {
   fieldName: string;
@@ -10,14 +10,44 @@ export interface ParsedSongDraft {
   id: string;
   title: string;
   titleIsGuess: boolean;
+  /** From a "No. 14" header line, if the paste had one. */
+  number: number | null;
   lyrics: LyricsSection[];
   metadataGuesses: MetadataGuess[];
   rawBlock: string;
 }
 
-// Maps a recognized "🎤 Label, Value" tag to one of our metadata fields.
-// Everything else (no comma, or an unrecognized label) becomes a free-form
-// note instead of being silently dropped.
+/** Fields that already exist in the catalogue, so header labels map onto them. */
+export interface KnownField {
+  name: string;
+  type: MetadataFieldType;
+}
+
+// The importer reads two layouts:
+//
+// 1. The plain layout the app exports (src/lib/export/song-text.ts):
+//
+//      ክብር ይሁን            ← title
+//      No. 14               ← optional song number
+//      Key: G               ← optional "Label: value" details
+//
+//      1. first verse line  ← numbered verse
+//      …
+//
+//      አዝ                   ← chorus heading, then its text
+//      …
+//
+//      አዝ                   ← a bare chorus heading = sing the chorus again
+//
+//    Intro / Bridge / Outro / Chorus on their own line start those sections.
+//    A paragraph whose lines are all indented continues the section above as
+//    an indented response. Songs are separated by a "---" line or by two or
+//    more blank lines.
+//
+// 2. The older 🎤-tag layout ("🎤Key, G" lines above a song), still accepted.
+
+// Maps a recognized label to one of our metadata fields when no existing
+// field matches it by name.
 const LABEL_FIELD_MAP: Record<string, { fieldName: string; fieldType: MetadataFieldType }> = {
   "time sign": { fieldName: "Time Signature", fieldType: "single_select" },
   "time signature": { fieldName: "Time Signature", fieldType: "single_select" },
@@ -28,18 +58,26 @@ const LABEL_FIELD_MAP: Record<string, { fieldName: string; fieldType: MetadataFi
   "chant type": { fieldName: "Chant Type", fieldType: "single_select" },
 };
 
+const HEADINGS: Record<string, LyricsSectionType> = {
+  intro: "intro",
+  bridge: "bridge",
+  outro: "outro",
+  ending: "outro",
+};
+
+const NUMBER_LINE = /^no\.?\s*(\d{1,4})$/i;
+const LABEL_LINE = /^([^:：]{1,40}?)\s*[:：]\s*(.+)$/;
+const SEPARATOR_LINE = /^-{3,}$/;
+
 interface RawDraft {
   contentLines: string[];
   tagLines: string[];
 }
 
 // Splits raw pasted text into song-sized chunks. A run of 🎤-tagged lines is
-// always metadata for whatever song content follows it, no matter how many
-// (or how few) blank lines separate them from the surrounding text — that
-// turned out to be the only reliable signal, since blank-line spacing around
-// a tag cluster is inconsistent in real pastes. Absent any tags, a run of 2+
-// blank lines is treated as a song boundary; a single blank line is treated
-// as a verse/paragraph break within the same song.
+// always metadata for whatever song content follows it. A "---" line always
+// ends a song. Otherwise a run of 2+ blank lines is a song boundary and a
+// single blank line is a paragraph break within the same song.
 function splitIntoRawDrafts(raw: string): RawDraft[] {
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   const drafts: RawDraft[] = [];
@@ -61,9 +99,15 @@ function splitIntoRawDrafts(raw: string): RawDraft[] {
 
   for (const line of lines) {
     const trimmed = line.trim();
-    const isTag = trimmed.startsWith("🎤");
 
-    if (isTag) {
+    if (SEPARATOR_LINE.test(trimmed)) {
+      flush();
+      mode = "content";
+      blankRun = 0;
+      continue;
+    }
+
+    if (trimmed.startsWith("🎤")) {
       if (mode === "content" && currentContent.some((l) => l.trim() !== "")) {
         flush();
       }
@@ -99,9 +143,17 @@ function splitIntoRawDrafts(raw: string): RawDraft[] {
   return drafts;
 }
 
+function stripMarker(line: string): string {
+  return line.replace(/[.…:：]+$/, "").trim();
+}
+
 function isChorusMarker(firstLine: string): boolean {
-  const stripped = firstLine.replace(/[.…]+$/, "").trim();
+  const stripped = stripMarker(firstLine);
   return stripped === "አዝ" || stripped.startsWith("አዝማች") || /^cho(rus)?$/i.test(stripped);
+}
+
+function headingType(firstLine: string): LyricsSectionType | null {
+  return HEADINGS[stripMarker(firstLine).toLowerCase()] ?? null;
 }
 
 function parseVerseNumber(firstLine: string): { number: string; rest: string } | null {
@@ -110,7 +162,25 @@ function parseVerseNumber(firstLine: string): { number: string; rest: string } |
   return { number: match[1], rest: firstLine.slice(match[0].length) };
 }
 
-function parseTagLines(tagLines: string[]): { titleOverride: string | null; metadataGuesses: MetadataGuess[] } {
+// Turns one "Label: value" into a guess: an existing field (by name), a known
+// alias, or — for anything else — a line of Notes, so stray labels can't
+// create junk fields.
+function guessForLabel(
+  label: string,
+  value: string,
+  knownFields: KnownField[],
+): { guess: MetadataGuess | null; note: string | null } {
+  const known = knownFields.find((f) => f.name.toLowerCase() === label.toLowerCase());
+  if (known) return { guess: { fieldName: known.name, fieldType: known.type, value }, note: null };
+  const mapped = LABEL_FIELD_MAP[label.toLowerCase()];
+  if (mapped) return { guess: { fieldName: mapped.fieldName, fieldType: mapped.fieldType, value }, note: null };
+  return { guess: null, note: `${label}: ${value}` };
+}
+
+function parseTagLines(
+  tagLines: string[],
+  knownFields: KnownField[],
+): { titleOverride: string | null; metadataGuesses: MetadataGuess[]; notes: string[] } {
   let titleOverride: string | null = null;
   const metadataGuesses: MetadataGuess[] = [];
   const notes: string[] = [];
@@ -124,86 +194,163 @@ function parseTagLines(tagLines: string[]): { titleOverride: string | null; meta
       continue;
     }
 
-    const label = withoutEmoji.slice(0, commaIdx).trim().toLowerCase();
+    const label = withoutEmoji.slice(0, commaIdx).trim();
     const value = withoutEmoji
       .slice(commaIdx + 1)
       .trim()
       .replace(/\.$/, "");
 
-    if (label === "title") {
+    if (label.toLowerCase() === "title") {
       titleOverride = value;
       continue;
     }
-
-    const mapped = LABEL_FIELD_MAP[label];
-    if (mapped && value) {
-      metadataGuesses.push({ fieldName: mapped.fieldName, fieldType: mapped.fieldType, value });
-    } else {
+    if (!value) {
       notes.push(withoutEmoji);
+      continue;
     }
+    const { guess, note } = guessForLabel(label, value, knownFields);
+    if (guess) metadataGuesses.push(guess);
+    if (note) notes.push(withoutEmoji);
   }
 
-  if (notes.length > 0) {
-    metadataGuesses.push({ fieldName: "Notes", fieldType: "text", value: notes.join("; ") });
-  }
-
-  return { titleOverride, metadataGuesses };
+  return { titleOverride, metadataGuesses, notes };
 }
 
-function parseLyrics(contentLines: string[]): LyricsSection[] {
-  const contentText = contentLines.join("\n").trim();
-  const paragraphs = contentText
-    .split(/\n\s*\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+// Splits content into paragraphs (runs of non-blank lines), keeping each
+// line's indentation so indented responses can be recognised.
+function paragraphsOf(lines: string[]): string[][] {
+  const out: string[][] = [];
+  let current: string[] = [];
+  for (const line of lines) {
+    if (line.trim() === "") {
+      if (current.length) out.push(current);
+      current = [];
+    } else {
+      current.push(line.replace(/\s+$/, ""));
+    }
+  }
+  if (current.length) out.push(current);
+  return out;
+}
 
+function dedent(lines: string[]): string {
+  const indent = Math.min(...lines.map((l) => l.match(/^\s*/)![0].length));
+  return lines.map((l) => l.slice(indent)).join("\n");
+}
+
+// The header is the first paragraph when every line after its first is a
+// "No. 14" or "Label: value" line. Only then is its first line the title.
+function readHeader(paragraphs: string[][]): {
+  title: string;
+  number: number | null;
+  labels: { label: string; value: string }[];
+} | null {
+  const first = paragraphs[0];
+  if (!first || first.length < 2) return null;
+  const rest = first.slice(1).map((l) => l.trim());
+  if (!rest.every((l) => NUMBER_LINE.test(l) || LABEL_LINE.test(l))) return null;
+
+  let number: number | null = null;
+  const labels: { label: string; value: string }[] = [];
+  for (const line of rest) {
+    const n = line.match(NUMBER_LINE);
+    if (n) {
+      number = parseInt(n[1], 10);
+      continue;
+    }
+    const m = line.match(LABEL_LINE)!;
+    labels.push({ label: m[1].trim(), value: m[2].trim() });
+  }
+  return { title: first[0].trim(), number, labels };
+}
+
+function parseLyrics(paragraphs: string[][]): LyricsSection[] {
   const lyrics: LyricsSection[] = [];
 
-  for (const paragraph of paragraphs) {
-    const paraLines = paragraph.split("\n");
-    const firstLine = paraLines[0].trim();
+  for (const para of paragraphs) {
+    // An all-indented paragraph continues the section above (an indented response).
+    if (lyrics.length > 0 && para.every((l) => /^\s+\S/.test(l))) {
+      const prev = lyrics[lyrics.length - 1];
+      lyrics[lyrics.length - 1] = { ...prev, text: `${prev.text}\n\n${dedent(para)}` };
+      continue;
+    }
+
+    const lines = para.map((l) => l.trim());
+    const firstLine = lines[0];
+    const rest = lines.slice(1).join("\n").trim();
 
     if (isChorusMarker(firstLine)) {
-      const rest = paraLines.slice(1).join("\n").trim();
-      if (!rest) {
-        // Bare repeat marker ("chorus repeats here") with no new text — the
-        // chorus was already written out once earlier in this song.
-        continue;
+      if (rest) {
+        lyrics.push({ type: "chorus", label: "Chorus", text: rest });
+      } else {
+        // Bare marker: sing the chorus again here.
+        const previous = [...lyrics].reverse().find((s) => s.type === "chorus");
+        if (previous) lyrics.push({ ...previous });
       }
-      lyrics.push({ type: "chorus", label: "Chorus", text: rest });
+      continue;
+    }
+
+    const heading = headingType(firstLine);
+    if (heading) {
+      if (rest) lyrics.push({ type: heading, text: rest });
       continue;
     }
 
     const verseNumber = parseVerseNumber(firstLine);
     if (verseNumber) {
-      const text = [verseNumber.rest, ...paraLines.slice(1)].join("\n").trim();
+      const text = [verseNumber.rest, ...lines.slice(1)].join("\n").trim();
       lyrics.push({ type: "verse", label: `Verse ${verseNumber.number}`, text });
     } else {
-      lyrics.push({ type: "verse", text: paragraph });
+      lyrics.push({ type: "verse", text: lines.join("\n") });
     }
   }
 
-  return lyrics.length > 0 ? lyrics : [{ type: "verse", text: contentText }];
+  return lyrics;
 }
 
-function toDraft(raw: RawDraft): Omit<ParsedSongDraft, "id"> {
-  const { titleOverride, metadataGuesses } = parseTagLines(raw.tagLines);
-  const lyrics = parseLyrics(raw.contentLines);
-  const firstLineOfContent = raw.contentLines.find((l) => l.trim() !== "")?.trim() ?? "";
+function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft, "id"> {
+  const tags = parseTagLines(raw.tagLines, knownFields);
+  let paragraphs = paragraphsOf(raw.contentLines);
+  const header = readHeader(paragraphs);
+
+  const metadataGuesses = [...tags.metadataGuesses];
+  const notes = [...tags.notes];
+  if (header) {
+    paragraphs = paragraphs.slice(1);
+    for (const { label, value } of header.labels) {
+      if (label.toLowerCase() === "title") continue;
+      const { guess, note } = guessForLabel(label, value, knownFields);
+      if (guess && !metadataGuesses.some((g) => g.fieldName.toLowerCase() === guess.fieldName.toLowerCase())) {
+        metadataGuesses.push(guess);
+      }
+      if (note) notes.push(note);
+    }
+  }
+  if (notes.length > 0) {
+    metadataGuesses.push({ fieldName: "Notes", fieldType: "text", value: notes.join("; ") });
+  }
+
+  const parsedLyrics = parseLyrics(paragraphs);
+  const contentText = raw.contentLines.join("\n").trim();
+  const lyrics = parsedLyrics.length > 0 ? parsedLyrics : contentText ? [{ type: "verse" as const, text: contentText }] : [];
+
+  const firstLineOfContent = paragraphs[0]?.[0]?.trim() ?? "";
   const fallbackTitle = parseVerseNumber(firstLineOfContent)?.rest || firstLineOfContent;
+  const title = tags.titleOverride ?? header?.title ?? null;
 
   return {
-    title: titleOverride ?? (fallbackTitle.slice(0, 60) || "Untitled song"),
-    titleIsGuess: titleOverride === null,
+    title: title ?? (fallbackTitle.slice(0, 60) || "Untitled song"),
+    titleIsGuess: title === null,
+    number: header?.number ?? null,
     lyrics,
     metadataGuesses,
     rawBlock: [...raw.tagLines, ...raw.contentLines].join("\n"),
   };
 }
 
-export function parseBulkImportText(raw: string): ParsedSongDraft[] {
+export function parseBulkImportText(raw: string, knownFields: KnownField[] = []): ParsedSongDraft[] {
   return splitIntoRawDrafts(raw).map((rawDraft) => ({
     id: crypto.randomUUID(),
-    ...toDraft(rawDraft),
+    ...toDraft(rawDraft, knownFields),
   }));
 }
