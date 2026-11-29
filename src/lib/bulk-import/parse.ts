@@ -130,7 +130,11 @@ function splitIntoRawDrafts(raw: string): RawDraft[] {
       continue;
     }
 
-    if (blankRun >= 2 && currentContent.some((l) => l.trim() !== "")) {
+    const filled = currentContent.filter((l) => l.trim() !== "");
+    // A song's title on its own line, followed by blank lines, belongs to the
+    // lyrics that follow it — it is not a one-line song.
+    const onlyATitle = filled.length === 1 && isTitleLine(filled[0]);
+    if (blankRun >= 2 && filled.length > 0 && !onlyATitle) {
       flush();
       currentContent = [line];
     } else {
@@ -154,6 +158,21 @@ function isChorusMarker(firstLine: string): boolean {
 
 function headingType(firstLine: string): LyricsSectionType | null {
   return HEADINGS[stripMarker(firstLine).toLowerCase()] ?? null;
+}
+
+// A plausible title: one short line that isn't a verse number, a chorus or
+// section heading, or a "Label: value" / "No. N" header line.
+function isTitleLine(line: string): boolean {
+  const t = line.trim();
+  return (
+    t.length > 0 &&
+    t.length <= 60 &&
+    !/^\d{1,2}[.)]/.test(t) &&
+    !isChorusMarker(t) &&
+    headingType(t) === null &&
+    !NUMBER_LINE.test(t) &&
+    !LABEL_LINE.test(t)
+  );
 }
 
 function parseVerseNumber(firstLine: string): { number: string; rest: string } | null {
@@ -324,6 +343,17 @@ function parseLyrics(paragraphs: string[][]): LyricsSection[] {
   return lyrics;
 }
 
+// Songs often number their verses ("1.", "2.") and leave the chorus
+// unmarked. When a song has numbered verses, its unnumbered verse paragraphs
+// are taken to be the chorus (shown as such in the import editor, where the
+// type can still be changed).
+function chorusFromUnnumbered(lyrics: LyricsSection[]): LyricsSection[] {
+  const isNumbered = (s: LyricsSection) => s.type === "verse" && /^verse\s+\d+$/i.test(s.label ?? "");
+  const hasChorus = lyrics.some((s) => s.type === "chorus");
+  if (hasChorus || !lyrics.some(isNumbered)) return lyrics;
+  return lyrics.map((s) => (s.type === "verse" && !s.label ? { ...s, type: "chorus" as const, label: "Chorus" } : s));
+}
+
 function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft, "id"> {
   const tags = parseTagLines(raw.tagLines, knownFields);
   let paragraphs = paragraphsOf(raw.contentLines);
@@ -346,13 +376,19 @@ function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft
     metadataGuesses.push({ fieldName: "Notes", fieldType: "text", value: notes.join("; ") });
   }
 
-  const parsedLyrics = parseLyrics(paragraphs);
+  let loneTitle: string | null = null;
+  if (!header && paragraphs.length > 1 && paragraphs[0].length === 1 && isTitleLine(paragraphs[0][0])) {
+    loneTitle = paragraphs[0][0].trim();
+    paragraphs = paragraphs.slice(1);
+  }
+
+  const parsedLyrics = chorusFromUnnumbered(parseLyrics(paragraphs));
   const contentText = raw.contentLines.join("\n").trim();
   const lyrics = parsedLyrics.length > 0 ? parsedLyrics : contentText ? [{ type: "verse" as const, text: contentText }] : [];
 
   const firstLineOfContent = paragraphs[0]?.[0]?.trim() ?? "";
   const fallbackTitle = parseVerseNumber(firstLineOfContent)?.rest || firstLineOfContent;
-  const title = tags.titleOverride ?? header?.title ?? null;
+  const title = tags.titleOverride ?? header?.title ?? loneTitle;
 
   return {
     title: title ?? (fallbackTitle.slice(0, 60) || "Untitled song"),
