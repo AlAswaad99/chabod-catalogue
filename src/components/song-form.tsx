@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Plus, Trash, X } from "lucide-react";
+import { DeleteSongDialog } from "@/components/delete-song-dialog";
 import NumberFlow from "@number-flow/react";
 import { createOrGetMetadataField } from "@/lib/actions/metadata-fields";
 import { saveSong, setSongNumber } from "@/lib/actions/songs";
@@ -37,6 +38,7 @@ export function SongForm({
   closeHref,
   provisionalNumber,
   songNumbers,
+  recordingCount = 0,
 }: {
   initialSong?: Song;
   initialFieldDefs: MetadataFieldDefinition[];
@@ -45,6 +47,8 @@ export function SongForm({
   provisionalNumber?: number;
   /** Every song's id/number/title, so editing the number can warn about the swap. Edit mode only. */
   songNumbers?: { id: string; number: number; title: string }[];
+  /** Edit mode: how many recordings the song has (named in the delete confirmation). */
+  recordingCount?: number;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -60,6 +64,7 @@ export function SongForm({
 
   const [dirty, setDirty] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -488,6 +493,20 @@ export function SongForm({
         />
 
         {error && <p className="type-body text-danger">{error}</p>}
+
+        {initialSong && (
+          <section className="space-y-2 border-t border-rule pt-6">
+            <Button type="button" variant="danger" icon={Trash} onClick={() => setDeleteOpen(true)}>
+              Delete song
+            </Button>
+            <DeleteSongDialog
+              song={{ id: initialSong.id, number: initialSong.number, title: initialSong.title }}
+              recordingCount={recordingCount}
+              open={deleteOpen}
+              onOpenChange={setDeleteOpen}
+            />
+          </section>
+        )}
       </div>
 
       <StickyFooterAction>

@@ -134,9 +134,27 @@ export async function setSongNumber(
   return { data: data as unknown as SetSongNumberResult, error: null };
 }
 
+// Deletes a song and its recordings (the attachment rows cascade; the audio
+// files in storage are removed here). Saved slide decks keep their own copy
+// of the song, so they are unaffected. The number stays free.
 export async function deleteSong(id: string): Promise<{ error: string | null }> {
   const supabase = await createClient();
+
+  const { data: attachments, error: listErr } = await supabase
+    .from("song_attachments")
+    .select("storage_path")
+    .eq("song_id", id);
+  if (listErr) return { error: listErr.message };
+
   const { error } = await supabase.from("songs").delete().eq("id", id);
-  if (!error) revalidatePath("/", "layout");
-  return { error: error?.message ?? null };
+  if (error) return { error: error.message };
+
+  const paths = (attachments ?? []).map((a) => a.storage_path).filter(Boolean);
+  if (paths.length > 0) {
+    // Best effort: the song is already gone; a leftover file is harmless.
+    await supabase.storage.from("song-audio").remove(paths);
+  }
+
+  revalidatePath("/", "layout");
+  return { error: null };
 }

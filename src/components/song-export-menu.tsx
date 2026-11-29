@@ -1,7 +1,21 @@
 "use client";
 
-import { Download, Ellipsis, FileText, FileType, Maximize2 } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useState } from "react";
+import {
+  Download,
+  Ellipsis,
+  FileText,
+  FileType,
+  Maximize2,
+  Trash,
+} from "lucide-react";
+import { DeleteSongDialog } from "@/components/delete-song-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useToast } from "@/components/ui/toast";
 import { exportFileName, songToText } from "@/lib/export/song-text";
 import type { Song } from "@/types/song";
@@ -25,8 +39,16 @@ function useSongExports(song: Song, details: Details) {
   const { showToast } = useToast();
 
   function downloadText() {
-    const text = songToText({ number: song.number, title: song.title, lyrics: song.lyrics, details });
-    saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), exportFileName(song, "txt"));
+    const text = songToText({
+      number: song.number,
+      title: song.title,
+      lyrics: song.lyrics,
+      details,
+    });
+    saveBlob(
+      new Blob([text], { type: "text/plain;charset=utf-8" }),
+      exportFileName(song, "txt"),
+    );
   }
 
   async function downloadPdf() {
@@ -65,13 +87,23 @@ function ExportItems({ song, details }: { song: Song; details: Details }) {
   );
 }
 
-const TRIGGER = "flex h-11 items-center gap-2 rounded-md px-2.5 text-foreground hover:bg-secondary";
+const TRIGGER =
+  "flex h-11 items-center gap-2 rounded-md px-2.5 text-foreground hover:bg-secondary";
 
 // Desktop: a labelled "Export" menu (admins).
-export function SongExportMenu({ song, details }: { song: Song; details: Details }) {
+export function SongExportMenu({
+  song,
+  details,
+}: {
+  song: Song;
+  details: Details;
+}) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Export song" className={`${TRIGGER} border border-input bg-card px-3`}>
+      <DropdownMenuTrigger
+        aria-label="Export song"
+        className={`${TRIGGER} border border-input bg-card px-3`}
+      >
         <Download size={20} strokeWidth={2} aria-hidden />
         <span className="text-[15px] font-medium">Export</span>
       </DropdownMenuTrigger>
@@ -89,24 +121,53 @@ export function SongMoreMenu({
   details,
   isAdmin,
   onFullscreen,
+  recordingCount = 0,
 }: {
   song: Song;
   details: Details;
   isAdmin: boolean;
   onFullscreen: () => void;
+  recordingCount?: number;
 }) {
+  const [deleteOpen, setDeleteOpen] = useState(false);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger aria-label="More song actions" className={`${TRIGGER} w-11 justify-center px-0`}>
-        <Ellipsis size={22} strokeWidth={2} aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60 p-1.5">
-        <DropdownMenuItem onClick={onFullscreen} className="gap-3 px-2.5 py-2.5">
-          <Maximize2 aria-hidden />
-          <span className="text-sm font-medium">Read fullscreen</span>
-        </DropdownMenuItem>
-        {isAdmin && <ExportItems song={song} details={details} />}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="More song actions"
+          className={`${TRIGGER} w-11 justify-center px-0`}
+        >
+          <Ellipsis size={22} strokeWidth={2} aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60 p-1.5">
+          <DropdownMenuItem
+            onClick={onFullscreen}
+            className="gap-3 px-2.5 py-2.5"
+          >
+            <Maximize2 aria-hidden />
+            <span className="text-sm font-medium">Read fullscreen</span>
+          </DropdownMenuItem>
+          {isAdmin && <ExportItems song={song} details={details} />}
+          {isAdmin && (
+            <DropdownMenuItem
+              onClick={() => setDeleteOpen(true)}
+              variant="destructive"
+              className="gap-3 px-2.5 py-2.5"
+            >
+              <Trash aria-hidden />
+              <span className="text-sm font-medium">Delete song</span>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {isAdmin && (
+        <DeleteSongDialog
+          song={{ id: song.id, number: song.number, title: song.title }}
+          recordingCount={recordingCount}
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+        />
+      )}
+    </>
   );
 }

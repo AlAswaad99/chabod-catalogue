@@ -86,6 +86,7 @@ export function SongDetailView({
                   details={metaFields.map((f) => ({ name: f.name, value: f.value }))}
                   isAdmin={isAdmin}
                   onFullscreen={() => setFullscreen(true)}
+                  recordingCount={signedAttachments.length}
                 />
               </div>
               {/* Desktop: room for everything, labelled. */}
