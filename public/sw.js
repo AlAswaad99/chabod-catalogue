@@ -8,7 +8,7 @@
  *    which renders it from the catalogue saved by OfflineSync.
  * Admin pages, API routes and anything non-GET always go to the network.
  */
-const VERSION = "v1";
+const VERSION = "v2"; // bump to refresh cached app files (e.g. the icon)
 const STATIC_CACHE = `chabod-static-${VERSION}`;
 const PAGE_CACHE = `chabod-pages-${VERSION}`;
 const NETWORK_TIMEOUT_MS = 6000;

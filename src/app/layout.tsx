@@ -40,6 +40,8 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Chabod Choir Catalogue",
   description: "Song lyrics and metadata catalogue for Chabod Choir.",
+  // The ካቦድ mark (public/icon.svg) is also the browser-tab icon.
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }] },
 };
 
 export const viewport: Viewport = {

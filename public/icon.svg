@@ -7,5 +7,7 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="#0f1a16"/>
-  <text x="256" y="330" text-anchor="middle" font-family="Noto Serif Ethiopic, Nyala, Ebrima, serif" font-size="260" font-weight="700" fill="url(#mark)">ካ</text>
+  <!-- ካቦድ, kept inside the centre circle phones keep when they crop icons
+       (maskable safe zone, about 80% of the width). -->
+  <text x="256" y="306" text-anchor="middle" font-family="Noto Serif Ethiopic, Nyala, Ebrima, serif" font-size="140" font-weight="700" textLength="360" lengthAdjust="spacingAndGlyphs" fill="url(#mark)">ካቦድ</text>
 </svg>
