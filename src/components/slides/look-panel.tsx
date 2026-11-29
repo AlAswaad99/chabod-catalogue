@@ -1,46 +1,114 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, Save, X } from "lucide-react";
+import { ImagePlus, RotateCcw, Save, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { newId } from "@/lib/slides/deck-model";
-import { FONT_CHOICES, type DeckStyle } from "@/lib/slides/types";
+import { applyLook, newId, resetAllLooks, slideGroup, type LookPatch } from "@/lib/slides/deck-model";
+import { FONT_CHOICES, slideStyle, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
 import { Button } from "@/components/ui/button";
-import { Select, TextInput } from "@/components/ui/text-input";
+import { Select } from "@/components/ui/text-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+const MIXED = Symbol("mixed");
+type Value<T> = T | typeof MIXED;
+
+/** The single value the slides share for a setting, or MIXED. */
+function shared<T>(values: T[]): Value<T> {
+  if (values.length === 0) return MIXED;
+  return values.every((v) => v === values[0]) ? values[0] : MIXED;
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: Value<string>; onChange: (v: string) => void }) {
+  const mixed = value === MIXED;
   return (
     <label className="flex items-center justify-between gap-3 rounded-md border border-input bg-card px-3 py-2">
       <span className="type-body text-ink">{label}</span>
       <span className="flex items-center gap-2">
-        <span className="type-mono text-muted-foreground">{value.toUpperCase()}</span>
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="size-8 cursor-pointer rounded-sm border border-input bg-transparent" />
+        <span className="type-mono text-muted-foreground">{mixed ? "Mixed" : value.toUpperCase()}</span>
+        <input
+          type="color"
+          value={mixed ? "#888888" : value}
+          onChange={(e) => onChange(e.target.value)}
+          className="size-8 cursor-pointer rounded-sm border border-input bg-transparent"
+        />
       </span>
     </label>
   );
 }
 
-// The deck's look: font, sizes, colours, background image, title layout.
-// A deck follows the saved house style until "Customize for this deck"; any
-// deck's look can be saved as the new house style.
+// A number box that shows "Mixed" when the slides differ, lets you type freely,
+// and applies the value once it's a valid size (or on leaving the box).
+function SizeField({
+  label,
+  value,
+  min,
+  max,
+  onCommit,
+}: {
+  label: string;
+  value: Value<number>;
+  min: number;
+  max: number;
+  onCommit: (n: number) => void;
+}) {
+  const shown = value === MIXED ? "" : String(value);
+  const [draft, setDraft] = useState(shown);
+  const [prevShown, setPrevShown] = useState(shown);
+  if (shown !== prevShown) {
+    setPrevShown(shown);
+    setDraft(shown);
+  }
+
+  function commit(raw: string, clamp: boolean) {
+    const n = Number(raw);
+    if (raw.trim() === "" || Number.isNaN(n)) return;
+    if (n >= min && n <= max) onCommit(Math.round(n));
+    else if (clamp) onCommit(Math.min(max, Math.max(min, Math.round(n))));
+  }
+
+  return (
+    <label className="block space-y-1">
+      <span className="type-field-label block">{label}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={draft}
+        placeholder={value === MIXED ? "Mixed" : undefined}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          commit(e.target.value, false);
+        }}
+        onBlur={() => {
+          commit(draft, true);
+          setDraft(shown);
+        }}
+        className="h-11 w-full rounded-md border border-input bg-card px-3 type-body text-ink shadow-xs placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/25"
+      />
+    </label>
+  );
+}
+
+// The Look panel edits the selected slides. With every slide selected (the
+// default) it edits the deck's look; with some selected, it gives just those
+// slides their own look. Settings the selected slides disagree on show "Mixed".
 export function LookPanel({
-  style,
-  custom,
+  doc,
+  deckStyle,
+  selection,
   backgroundUrls,
-  onCustomize,
-  onUseHouse,
   onChange,
   onBackgroundUploaded,
   onSaveAsHouse,
   savingHouse,
 }: {
-  style: DeckStyle;
-  custom: boolean;
+  doc: DeckDoc;
+  deckStyle: DeckStyle;
+  /** "all", or the ids of the selected slides. */
+  selection: "all" | string[];
   backgroundUrls: Record<string, string>;
-  onCustomize: () => void;
-  onUseHouse: () => void;
-  onChange: (style: DeckStyle) => void;
+  onChange: (doc: DeckDoc) => void;
   onBackgroundUploaded: (path: string, url: string) => void;
   onSaveAsHouse: () => void;
   savingHouse: boolean;
@@ -48,7 +116,28 @@ export function LookPanel({
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const set = (patch: Partial<DeckStyle>) => onChange({ ...style, ...patch });
+
+  const all = selection === "all";
+  const ids = all ? null : new Set(selection);
+  const slides = all ? doc.slides : doc.slides.filter((s) => ids!.has(s.id));
+  const lyricSlides = slides.filter((s) => slideGroup(s) === "lyrics");
+  const titleSlides = slides.filter((s) => slideGroup(s) === "title");
+  const textSlides = slides.filter((s) => slideGroup(s) !== "blank");
+  const eff = (s: (typeof slides)[number]) => slideStyle(deckStyle, s.override);
+
+  const set = (patch: LookPatch) => onChange(applyLook(doc, deckStyle, all ? "all" : selection, patch));
+  const pick = <T,>(v: Value<T>): T => (v === MIXED ? ("" as T) : v);
+
+  const font = shared(textSlides.map((s) => eff(s).fontFace));
+  const textColor = shared(textSlides.map((s) => eff(s).textColor));
+  const background = shared(slides.map((s) => eff(s).backgroundColor));
+  const lyricSize = shared(lyricSlides.map((s) => eff(s).lyricsFontSize));
+  const across = shared(lyricSlides.map((s) => eff(s).lyricsAlign));
+  const upDown = shared(lyricSlides.map((s) => eff(s).lyricsPosition));
+  const titleSize = shared(titleSlides.map((s) => eff(s).titleFontSize));
+  const titleLayout = shared(titleSlides.map((s) => eff(s).titleLayout));
+  const accent = shared(titleSlides.map((s) => eff(s).accentColor));
+  const hidden = shared(slides.map((s) => !!s.override?.hideBackgroundImage));
 
   async function handleFile(file: File) {
     setUploadError(null);
@@ -76,70 +165,61 @@ export function LookPanel({
     set({ backgroundImagePath: path });
   }
 
-  const bgUrl = style.backgroundImagePath ? backgroundUrls[style.backgroundImagePath] : null;
+  const bgUrl = deckStyle.backgroundImagePath ? backgroundUrls[deckStyle.backgroundImagePath] : null;
+
+  if (slides.length === 0) {
+    return (
+      <section className="space-y-2">
+        <p className="type-section-label">Look</p>
+        <p className="type-meta">No slides selected. Tick slides (or “All”) to change how they look.</p>
+      </section>
+    );
+  }
 
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+    <section className="space-y-4">
+      <div className="space-y-0.5">
         <p className="type-section-label">Look</p>
-        {custom ? (
-          <Button variant="text" className="text-muted-foreground" onClick={onUseHouse}>
-            Use house style
-          </Button>
-        ) : (
-          <Button variant="text" onClick={onCustomize}>
-            Customize for this deck
-          </Button>
-        )}
+        <p className="type-meta">
+          {all
+            ? `All ${doc.slides.length} slides. Changes apply to the whole deck.`
+            : `${slides.length} of ${doc.slides.length} slides selected. Changes apply to these slides only.`}
+        </p>
       </div>
-      <p className="type-meta">
-        {custom
-          ? "This deck has its own look. Save it as the house style to make it the default for new decks."
-          : "Using the house style. Customize to change the look of this deck only."}
-      </p>
 
-      <fieldset disabled={!custom} className="space-y-3 disabled:opacity-60">
-        <Select label="Font" value={style.fontFace} onChange={(e) => set({ fontFace: e.target.value })} compact>
-          {FONT_CHOICES.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </Select>
-        <p className="type-meta -mt-1">The font must be installed on the computer that shows the slides.</p>
-
-        <div className="grid grid-cols-2 gap-3">
-          <TextInput
-            type="number"
-            label="Lyrics size (pt)"
-            min={20}
-            max={96}
-            value={style.lyricsFontSize}
-            onChange={(e) => set({ lyricsFontSize: Math.min(96, Math.max(20, Number(e.target.value) || 54)) })}
+      {textSlides.length > 0 && (
+        <div className="space-y-3">
+          <Select
+            label="Font"
+            value={font === MIXED ? "__mixed__" : font}
+            onChange={(e) => e.target.value !== "__mixed__" && set({ fontFace: e.target.value })}
             compact
-          />
-          <TextInput
-            type="number"
-            label="Title size (pt, 0 = auto)"
-            min={0}
-            max={110}
-            value={style.titleFontSize}
-            onChange={(e) => set({ titleFontSize: Math.min(110, Math.max(0, Number(e.target.value) || 0)) })}
-            compact
-          />
+          >
+            {font === MIXED && (
+              <option value="__mixed__" disabled>
+                Mixed
+              </option>
+            )}
+            {FONT_CHOICES.map((f) => (
+              <option key={f.value || "default"} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </Select>
+          <p className="type-meta -mt-2">The font must be installed on the computer that shows the slides.</p>
+          <ColorField label="Text" value={textColor} onChange={(v) => set({ textColor: v })} />
         </div>
+      )}
+      <ColorField label="Background" value={background} onChange={(v) => set({ backgroundColor: v })} />
 
-        <ColorField label="Text" value={style.textColor} onChange={(v) => set({ textColor: v })} />
-        <ColorField label="Background" value={style.backgroundColor} onChange={(v) => set({ backgroundColor: v })} />
-        <ColorField label="Accent (divider, date)" value={style.accentColor} onChange={(v) => set({ accentColor: v })} />
-
+      {all ? (
         <div className="space-y-2">
           <p className="type-field-label">Background image</p>
-          {style.backgroundImagePath ? (
+          {deckStyle.backgroundImagePath ? (
             <div className="flex items-center gap-3">
               <div
                 className="aspect-video w-28 shrink-0 rounded-sm bg-cover bg-center ring-1 ring-black/10"
-                style={{ backgroundImage: bgUrl ? `url(${JSON.stringify(bgUrl)})` : undefined, backgroundColor: style.backgroundColor }}
+                style={{ backgroundImage: bgUrl ? `url(${JSON.stringify(bgUrl)})` : undefined, backgroundColor: deckStyle.backgroundColor }}
               />
               <Button variant="text" icon={X} className="text-danger" onClick={() => set({ backgroundImagePath: null })}>
                 Remove image
@@ -163,55 +243,85 @@ export function LookPanel({
           />
           {uploadError && <p className="type-meta text-danger">{uploadError}</p>}
         </div>
-
-        <div className="space-y-1">
-          <p className="type-field-label">Lyrics across the slide</p>
-          <SegmentedControl
-            aria-label="Lyrics alignment"
-            value={style.lyricsAlign}
-            onChange={(v) => set({ lyricsAlign: v })}
-            options={[
-              { value: "left", label: "Left" },
-              { value: "center", label: "Centre" },
-              { value: "right", label: "Right" },
-            ]}
-          />
-        </div>
-
-        <div className="space-y-1">
-          <p className="type-field-label">Lyrics up and down</p>
-          <SegmentedControl
-            aria-label="Lyrics position"
-            value={style.lyricsPosition}
-            onChange={(v) => set({ lyricsPosition: v })}
-            options={[
-              { value: "top", label: "Top" },
-              { value: "middle", label: "Middle" },
-              { value: "bottom", label: "Bottom" },
-            ]}
-          />
-        </div>
-
-        <div className="space-y-1">
-          <p className="type-field-label">Title slides</p>
-          <SegmentedControl
-            aria-label="Title layout"
-            value={style.titleLayout}
-            onChange={(v) => set({ titleLayout: v })}
-            options={[
-              { value: "classic", label: "Left" },
-              { value: "centered", label: "Centre" },
-              { value: "right", label: "Right" },
-            ]}
-          />
-        </div>
-      </fieldset>
-
-      {custom && (
-        <Button variant="secondary" icon={Save} disabled={savingHouse} onClick={onSaveAsHouse}>
-          {savingHouse ? "Saving…" : "Save as house style"}
-        </Button>
+      ) : (
+        deckStyle.backgroundImagePath && (
+          <label className="flex cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              checked={hidden === true}
+              ref={(el) => {
+                if (el) el.indeterminate = hidden === MIXED;
+              }}
+              onChange={(e) => set({ hideBackgroundImage: e.target.checked })}
+              className="size-5 accent-[var(--primary)]"
+            />
+            <span className="type-body text-ink">Hide the background image on these slides</span>
+          </label>
+        )
       )}
+
+      {lyricSlides.length > 0 && (
+        <div className="space-y-3 rounded-md border border-rule p-3">
+          <p className="type-field-label">Lyric slides ({lyricSlides.length})</p>
+          <SizeField label="Text size (pt)" value={lyricSize} min={20} max={96} onCommit={(n) => set({ lyricsFontSize: n })} />
+          <div className="space-y-1">
+            <p className="type-field-label">Across</p>
+            <SegmentedControl
+              aria-label="Lyrics alignment"
+              value={pick(across)}
+              onChange={(v) => set({ lyricsAlign: v })}
+              options={[
+                { value: "left", label: "Left" },
+                { value: "center", label: "Centre" },
+                { value: "right", label: "Right" },
+              ]}
+            />
+          </div>
+          <div className="space-y-1">
+            <p className="type-field-label">Up and down</p>
+            <SegmentedControl
+              aria-label="Lyrics position"
+              value={pick(upDown)}
+              onChange={(v) => set({ lyricsPosition: v })}
+              options={[
+                { value: "top", label: "Top" },
+                { value: "middle", label: "Middle" },
+                { value: "bottom", label: "Bottom" },
+              ]}
+            />
+          </div>
+        </div>
+      )}
+
+      {titleSlides.length > 0 && (
+        <div className="space-y-3 rounded-md border border-rule p-3">
+          <p className="type-field-label">Title slides ({titleSlides.length})</p>
+          <SizeField label="Title size (pt, 0 = auto)" value={titleSize} min={0} max={110} onCommit={(n) => set({ titleFontSize: n })} />
+          <div className="space-y-1">
+            <p className="type-field-label">Layout</p>
+            <SegmentedControl
+              aria-label="Title layout"
+              value={pick(titleLayout)}
+              onChange={(v) => set({ titleLayout: v })}
+              options={[
+                { value: "classic", label: "Left" },
+                { value: "centered", label: "Centre" },
+                { value: "right", label: "Right" },
+              ]}
+            />
+          </div>
+          <ColorField label="Accent (divider, date)" value={accent} onChange={(v) => set({ accentColor: v })} />
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 border-t border-rule pt-3">
+        <Button variant="secondary" icon={Save} disabled={savingHouse} onClick={onSaveAsHouse}>
+          {savingHouse ? "Saving…" : "Save deck look as house style"}
+        </Button>
+        <Button variant="text" icon={RotateCcw} className="text-muted-foreground" onClick={() => onChange(resetAllLooks(doc))}>
+          Reset all looks to house style
+        </Button>
+      </div>
     </section>
   );
 }

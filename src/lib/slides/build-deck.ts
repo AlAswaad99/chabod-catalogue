@@ -1,5 +1,5 @@
 import PptxGenJS from "pptxgenjs";
-import type { DeckStyle, RenderSlide } from "./types";
+import { slideStyle, type DeckStyle, type RenderSlide } from "./types";
 
 // Geometry lifted from the choir's own reference deck ("Chabod Meskerem Ale!
 // Yahweh, Betalakenetu"); the default style reproduces it exactly: plain white
@@ -135,12 +135,17 @@ export async function buildSlideDeck(
 ): Promise<Buffer> {
   const pres = new PptxGenJS();
   pres.layout = "LAYOUT_16x9";
-  const ctx: Ctx = { pres, style, backgroundData };
 
   for (const slide of slides) {
-    if (slide.kind === "title") addTitleSlide(ctx, slide.title, slide.subtitle, slide.date);
-    else if (slide.kind === "lyrics") addLyricsSlide(ctx, slide.lines);
-    else newSlide(ctx);
+    const own = slideStyle(style, slide.override);
+    const slideCtx: Ctx = {
+      pres,
+      style: own,
+      backgroundData: style.backgroundImagePath && !own.backgroundImagePath ? null : backgroundData,
+    };
+    if (slide.kind === "title") addTitleSlide(slideCtx, slide.title, slide.subtitle, slide.date);
+    else if (slide.kind === "lyrics") addLyricsSlide(slideCtx, slide.lines);
+    else newSlide(slideCtx);
   }
 
   return (await pres.write({ outputType: "nodebuffer" })) as Buffer;

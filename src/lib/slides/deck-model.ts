@@ -11,6 +11,8 @@ import {
   type DeckSlide,
   type DeckSongEntry,
   type RenderSlide,
+  type DeckStyle,
+  type SlideOverride,
 } from "./types";
 
 export function newId(): string {
@@ -27,7 +29,11 @@ export function formatDisplayDate(isoDate: string): string {
   if (!isoDate) return "";
   const d = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 }
 
 export function emptyDeck(): DeckDoc {
@@ -60,7 +66,8 @@ export function defaultArrangement(lyrics: LyricsSection[]): ArrangedItem[] {
     result.push({ id: newId(), type: section.type, text: section.text });
     if (singleChorus && section.type === "verse") {
       const next = lyrics[i + 1];
-      const nextIsChorus = next && next.type === "chorus" && next.text === singleChorus.text;
+      const nextIsChorus =
+        next && next.type === "chorus" && next.text === singleChorus.text;
       if (!nextIsChorus) {
         result.push({ id: newId(), type: "chorus", text: singleChorus.text });
       }
@@ -69,11 +76,22 @@ export function defaultArrangement(lyrics: LyricsSection[]): ArrangedItem[] {
   return result;
 }
 
-export function songSlides(entry: DeckSongEntry, maxLines: number): DeckSlide[] {
-  const slides: DeckSlide[] = [{ id: newId(), kind: "song-title", songKey: entry.key, title: entry.title }];
+export function songSlides(
+  entry: DeckSongEntry,
+  maxLines: number,
+): DeckSlide[] {
+  const slides: DeckSlide[] = [
+    { id: newId(), kind: "song-title", songKey: entry.key, title: entry.title },
+  ];
   for (const item of entry.arranged) {
     for (const chunk of chunkLines(item.text, maxLines)) {
-      if (chunk.length > 0) slides.push({ id: newId(), kind: "lyrics", songKey: entry.key, lines: chunk });
+      if (chunk.length > 0)
+        slides.push({
+          id: newId(),
+          kind: "lyrics",
+          songKey: entry.key,
+          lines: chunk,
+        });
     }
   }
   return slides;
@@ -99,7 +117,8 @@ export function newSongEntry(song: {
   };
 }
 
-const songKeyOf = (s: DeckSlide): string | null => ("songKey" in s ? s.songKey : null);
+const songKeyOf = (s: DeckSlide): string | null =>
+  "songKey" in s ? s.songKey : null;
 
 function closingIndex(slides: DeckSlide[]): number {
   const i = slides.findIndex((s) => s.kind === "closing");
@@ -111,7 +130,11 @@ function closingIndex(slides: DeckSlide[]): number {
 export function addSongs(doc: DeckDoc, entries: DeckSongEntry[]): DeckDoc {
   const slides = [...doc.slides];
   const at = closingIndex(slides);
-  slides.splice(at, 0, ...entries.flatMap((e) => songSlides(e, doc.maxLinesPerSlide)));
+  slides.splice(
+    at,
+    0,
+    ...entries.flatMap((e) => songSlides(e, doc.maxLinesPerSlide)),
+  );
   return { ...doc, songs: [...doc.songs, ...entries], slides };
 }
 
@@ -134,17 +157,31 @@ export function regenerateSong(doc: DeckDoc, key: string): DeckDoc {
   return {
     ...doc,
     slides: kept,
-    songs: doc.songs.map((s) => (s.key === key ? { ...s, slidesEdited: false, pendingRegen: false } : s)),
+    songs: doc.songs.map((s) =>
+      s.key === key ? { ...s, slidesEdited: false, pendingRegen: false } : s,
+    ),
   };
 }
 
 /** New sung order. Untouched songs regenerate; hand-edited ones wait for a decision. */
-export function setArrangement(doc: DeckDoc, key: string, arranged: ArrangedItem[]): DeckDoc {
+export function setArrangement(
+  doc: DeckDoc,
+  key: string,
+  arranged: ArrangedItem[],
+): DeckDoc {
   const entry = doc.songs.find((s) => s.key === key);
   if (!entry) return doc;
-  const next = { ...doc, songs: doc.songs.map((s) => (s.key === key ? { ...s, arranged } : s)) };
+  const next = {
+    ...doc,
+    songs: doc.songs.map((s) => (s.key === key ? { ...s, arranged } : s)),
+  };
   return entry.slidesEdited
-    ? { ...next, songs: next.songs.map((s) => (s.key === key ? { ...s, pendingRegen: true } : s)) }
+    ? {
+        ...next,
+        songs: next.songs.map((s) =>
+          s.key === key ? { ...s, pendingRegen: true } : s,
+        ),
+      }
     : regenerateSong(next, key);
 }
 
@@ -152,7 +189,12 @@ export function setMaxLines(doc: DeckDoc, maxLinesPerSlide: number): DeckDoc {
   let next: DeckDoc = { ...doc, maxLinesPerSlide };
   for (const s of doc.songs) {
     next = s.slidesEdited
-      ? { ...next, songs: next.songs.map((x) => (x.key === s.key ? { ...x, pendingRegen: true } : x)) }
+      ? {
+          ...next,
+          songs: next.songs.map((x) =>
+            x.key === s.key ? { ...x, pendingRegen: true } : x,
+          ),
+        }
       : regenerateSong(next, s.key);
   }
   return next;
@@ -162,7 +204,12 @@ export function setMaxLines(doc: DeckDoc, maxLinesPerSlide: number): DeckDoc {
 export function refreshSongSnapshot(
   doc: DeckDoc,
   key: string,
-  song: { title: string; number: number; lyrics: LyricsSection[]; updated_at: string },
+  song: {
+    title: string;
+    number: number;
+    lyrics: LyricsSection[];
+    updated_at: string;
+  },
 ): DeckDoc {
   const next: DeckDoc = {
     ...doc,
@@ -204,25 +251,45 @@ export function moveSong(doc: DeckDoc, index: number, dir: -1 | 1): DeckDoc {
     if (current === null) head.push(slide);
     else blocks.set(current, [...(blocks.get(current) ?? []), slide]);
   }
-  const slides = [...head, ...songs.flatMap((s) => blocks.get(s.key) ?? []), ...(tail ? [tail] : [])];
+  const slides = [
+    ...head,
+    ...songs.flatMap((s) => blocks.get(s.key) ?? []),
+    ...(tail ? [tail] : []),
+  ];
   return { ...doc, songs, slides };
 }
 
 // ── slide editing ─────────────────────────────────────────────────────────
 
-function markEdited(doc: DeckDoc, slides: DeckSlide[], ...touched: (DeckSlide | undefined)[]): DeckDoc {
-  const keys = new Set(touched.map((s) => (s ? songKeyOf(s) : null)).filter(Boolean) as string[]);
+function markEdited(
+  doc: DeckDoc,
+  slides: DeckSlide[],
+  ...touched: (DeckSlide | undefined)[]
+): DeckDoc {
+  const keys = new Set(
+    touched.map((s) => (s ? songKeyOf(s) : null)).filter(Boolean) as string[],
+  );
   return {
     ...doc,
     slides,
-    songs: keys.size ? doc.songs.map((s) => (keys.has(s.key) ? { ...s, slidesEdited: true } : s)) : doc.songs,
+    songs: keys.size
+      ? doc.songs.map((s) =>
+          keys.has(s.key) ? { ...s, slidesEdited: true } : s,
+        )
+      : doc.songs,
   };
 }
 
-const hasLines = (s: DeckSlide | undefined): s is Extract<DeckSlide, { lines: string[] }> =>
+const hasLines = (
+  s: DeckSlide | undefined,
+): s is Extract<DeckSlide, { lines: string[] }> =>
   !!s && (s.kind === "lyrics" || s.kind === "text");
 
-export function setSlideLines(doc: DeckDoc, index: number, text: string): DeckDoc {
+export function setSlideLines(
+  doc: DeckDoc,
+  index: number,
+  text: string,
+): DeckDoc {
   const slide = doc.slides[index];
   if (!hasLines(slide)) return doc;
   const slides = [...doc.slides];
@@ -230,7 +297,11 @@ export function setSlideLines(doc: DeckDoc, index: number, text: string): DeckDo
   return markEdited(doc, slides, slide);
 }
 
-export function setSongTitleSlide(doc: DeckDoc, index: number, title: string): DeckDoc {
+export function setSongTitleSlide(
+  doc: DeckDoc,
+  index: number,
+  title: string,
+): DeckDoc {
   const slide = doc.slides[index];
   if (slide?.kind !== "song-title") return doc;
   const slides = [...doc.slides];
@@ -271,12 +342,24 @@ export function moveFirstLineToPrevious(doc: DeckDoc, index: number): DeckDoc {
 }
 
 /** Splits a slide in two at `atLine` (default: the middle). */
-export function splitSlide(doc: DeckDoc, index: number, atLine?: number): DeckDoc {
+export function splitSlide(
+  doc: DeckDoc,
+  index: number,
+  atLine?: number,
+): DeckDoc {
   const slide = doc.slides[index];
   if (!hasLines(slide) || slide.lines.length < 2) return doc;
-  const at = Math.min(Math.max(atLine ?? Math.ceil(slide.lines.length / 2), 1), slide.lines.length - 1);
+  const at = Math.min(
+    Math.max(atLine ?? Math.ceil(slide.lines.length / 2), 1),
+    slide.lines.length - 1,
+  );
   const slides = [...doc.slides];
-  slides.splice(index, 1, { ...slide, lines: slide.lines.slice(0, at) }, { ...slide, id: newId(), lines: slide.lines.slice(at) });
+  slides.splice(
+    index,
+    1,
+    { ...slide, lines: slide.lines.slice(0, at) },
+    { ...slide, id: newId(), lines: slide.lines.slice(at) },
+  );
   return markEdited(doc, slides, slide);
 }
 
@@ -301,7 +384,14 @@ export function isFixedSlide(slide: DeckSlide | undefined): boolean {
 export function moveSlide(doc: DeckDoc, index: number, dir: -1 | 1): DeckDoc {
   const j = index + dir;
   const slide = doc.slides[index];
-  if (!slide || isFixedSlide(slide) || j < 0 || j >= doc.slides.length || isFixedSlide(doc.slides[j])) return doc;
+  if (
+    !slide ||
+    isFixedSlide(slide) ||
+    j < 0 ||
+    j >= doc.slides.length ||
+    isFixedSlide(doc.slides[j])
+  )
+    return doc;
   const slides = [...doc.slides];
   [slides[index], slides[j]] = [slides[j], slides[index]];
   return markEdited(doc, slides, slide);
@@ -318,29 +408,152 @@ export function deleteSlide(doc: DeckDoc, index: number): DeckDoc {
 }
 
 /** Adds a free slide (announcement / custom text, or blank) after `index`. */
-export function addFreeSlide(doc: DeckDoc, index: number, kind: "text" | "blank"): DeckDoc {
+export function addFreeSlide(
+  doc: DeckDoc,
+  index: number,
+  kind: "text" | "blank",
+): DeckDoc {
   const slides = [...doc.slides];
   const at = Math.min(index + 1, closingIndex(slides));
-  slides.splice(at, 0, kind === "text" ? { id: newId(), kind: "text", lines: ["New slide"] } : { id: newId(), kind: "blank" });
+  slides.splice(
+    at,
+    0,
+    kind === "text"
+      ? { id: newId(), kind: "text", lines: ["New slide"] }
+      : { id: newId(), kind: "blank" },
+  );
   return { ...doc, slides };
 }
 
 // ── rendering ─────────────────────────────────────────────────────────────
 
+/**
+ * Sets (or with `null`, clears) one slide's own look. Like any slide edit it
+ * counts as hand-editing that song, so regenerating its slides asks first.
+ */
+export function setSlideOverride(
+  doc: DeckDoc,
+  index: number,
+  patch: SlideOverride | null,
+): DeckDoc {
+  const slide = doc.slides[index];
+  if (!slide) return doc;
+  const slides = [...doc.slides];
+  const merged =
+    patch === null ? undefined : { ...(slide.override ?? {}), ...patch };
+  slides[index] = { ...slide, override: merged } as DeckSlide;
+  return markEdited(doc, slides, slide);
+}
+
 export function renderSlides(doc: DeckDoc): RenderSlide[] {
-  return doc.slides.map((slide): RenderSlide => {
-    switch (slide.kind) {
-      case "deck-title":
-        return { kind: "title", title: doc.title.trim() || "Songs", subtitle: CHOIR_NAME, date: formatDisplayDate(doc.date) };
-      case "closing":
-        return { kind: "title", title: doc.closingPhrase, subtitle: CHOIR_NAME };
-      case "song-title":
-        return { kind: "title", title: slide.title, subtitle: CHOIR_NAME };
-      case "lyrics":
-      case "text":
-        return { kind: "lyrics", lines: slide.lines.filter((l) => l.trim() !== "") };
-      case "blank":
-        return { kind: "blank" };
-    }
+  return doc.slides.map((slide) => ({
+    ...renderOne(doc, slide),
+    override: slide.override,
+  }));
+}
+
+function renderOne(doc: DeckDoc, slide: DeckSlide): RenderSlide {
+  switch (slide.kind) {
+    case "deck-title":
+      return {
+        kind: "title",
+        title: doc.title.trim() || "Songs",
+        subtitle: CHOIR_NAME,
+        date: formatDisplayDate(doc.date),
+      };
+    case "closing":
+      return { kind: "title", title: doc.closingPhrase, subtitle: CHOIR_NAME };
+    case "song-title":
+      return { kind: "title", title: slide.title, subtitle: CHOIR_NAME };
+    case "lyrics":
+    case "text":
+      return {
+        kind: "lyrics",
+        lines: slide.lines.filter((l) => l.trim() !== ""),
+      };
+    case "blank":
+      return { kind: "blank" };
+  }
+}
+
+// ── looks for a selection of slides ───────────────────────────────────────
+
+/** A change to the look of the selected slides. */
+export type LookPatch = Partial<DeckStyle> & { hideBackgroundImage?: boolean };
+
+const LYRIC_KEYS = new Set(["lyricsAlign", "lyricsPosition", "lyricsFontSize"]);
+const TITLE_KEYS = new Set(["titleLayout", "titleFontSize", "accentColor"]);
+const TEXT_KEYS = new Set(["fontFace", "textColor"]);
+const ANY_KEYS = new Set(["backgroundColor", "hideBackgroundImage"]);
+
+export type SlideGroup = "lyrics" | "title" | "blank";
+
+export function slideGroup(slide: DeckSlide): SlideGroup {
+  if (slide.kind === "lyrics" || slide.kind === "text") return "lyrics";
+  if (slide.kind === "blank") return "blank";
+  return "title";
+}
+
+/** Which look settings mean something on this kind of slide. */
+export function appliesTo(slide: DeckSlide, key: string): boolean {
+  if (ANY_KEYS.has(key)) return true;
+  const group = slideGroup(slide);
+  if (TEXT_KEYS.has(key)) return group !== "blank";
+  if (LYRIC_KEYS.has(key)) return group === "lyrics";
+  if (TITLE_KEYS.has(key)) return group === "title";
+  return false;
+}
+
+function withoutKeys(override: SlideOverride | undefined, keys: string[]): SlideOverride | undefined {
+  if (!override) return undefined;
+  const next = { ...override } as Record<string, unknown>;
+  for (const k of keys) delete next[k];
+  return Object.values(next).some((v) => v !== undefined && v !== false) ? (next as SlideOverride) : undefined;
+}
+
+/**
+ * Applies a look change to the selection.
+ *  • "all": the deck's own look changes (it stops following the house style)
+ *    and every slide drops its own value for those settings, so the change
+ *    really shows everywhere.
+ *  • a list of slide ids: the change is stored on just those slides, for the
+ *    settings that apply to each slide's kind.
+ */
+export function applyLook(doc: DeckDoc, deckStyle: DeckStyle, target: "all" | string[], patch: LookPatch): DeckDoc {
+  const keys = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
+  if (target === "all") {
+    const { hideBackgroundImage: _ignored, ...styleChanges } = patch;
+    void _ignored;
+    return {
+      ...doc,
+      style: { ...deckStyle, ...styleChanges },
+      slides: doc.slides.map((s) => {
+        const override = withoutKeys(s.override, keys);
+        return override === s.override ? s : ({ ...s, override } as DeckSlide);
+      }),
+    };
+  }
+
+  const ids = new Set(target);
+  const touched: DeckSlide[] = [];
+  const slides = doc.slides.map((s) => {
+    if (!ids.has(s.id)) return s;
+    const relevant = Object.fromEntries(keys.filter((k) => appliesTo(s, k)).map((k) => [k, (patch as Record<string, unknown>)[k]]));
+    if (Object.keys(relevant).length === 0) return s;
+    touched.push(s);
+    const merged = { ...(s.override ?? {}), ...relevant } as SlideOverride;
+    return { ...s, override: hasLook(merged) ? merged : undefined } as DeckSlide;
   });
+  return markEdited(doc, slides, ...touched);
+}
+
+const hasLook = (o: SlideOverride) => Object.values(o).some((v) => v !== undefined && v !== false);
+
+/** Every slide back to the deck look, and the deck back to the house style. */
+export function resetAllLooks(doc: DeckDoc): DeckDoc {
+  return {
+    ...doc,
+    style: null,
+    slides: doc.slides.map((s) => (s.override ? ({ ...s, override: undefined } as DeckSlide) : s)),
+  };
 }

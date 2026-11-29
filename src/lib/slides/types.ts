@@ -84,13 +84,45 @@ export interface DeckSongEntry {
   pendingRegen: boolean;
 }
 
+/** Look settings one slide can override; anything left out follows the deck. */
+export type SlideOverride = Partial<
+  Pick<
+    DeckStyle,
+    | "fontFace"
+    | "lyricsFontSize"
+    | "titleFontSize"
+    | "textColor"
+    | "backgroundColor"
+    | "accentColor"
+    | "lyricsAlign"
+    | "lyricsPosition"
+    | "titleLayout"
+  >
+> & {
+  /** Plain background colour on this slide even if the deck has a background image. */
+  hideBackgroundImage?: boolean;
+};
+
+type SlideBase = { id: string; override?: SlideOverride };
+
 export type DeckSlide =
-  | { id: string; kind: "deck-title" }
-  | { id: string; kind: "closing" }
-  | { id: string; kind: "song-title"; songKey: string; title: string }
-  | { id: string; kind: "lyrics"; songKey: string; lines: string[] }
-  | { id: string; kind: "text"; lines: string[] }
-  | { id: string; kind: "blank" };
+  | (SlideBase & { kind: "deck-title" })
+  | (SlideBase & { kind: "closing" })
+  | (SlideBase & { kind: "song-title"; songKey: string; title: string })
+  | (SlideBase & { kind: "lyrics"; songKey: string; lines: string[] })
+  | (SlideBase & { kind: "text"; lines: string[] })
+  | (SlideBase & { kind: "blank" });
+
+/** The deck style with one slide's overrides applied. */
+export function slideStyle(deck: DeckStyle, override: SlideOverride | undefined): DeckStyle {
+  if (!override) return deck;
+  const { hideBackgroundImage, ...rest } = override;
+  const merged = { ...deck, ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) } as DeckStyle;
+  return hideBackgroundImage ? { ...merged, backgroundImagePath: null } : merged;
+}
+
+export const hasOverride = (o: SlideOverride | undefined): boolean =>
+  !!o && Object.values(o).some((v) => v !== undefined && v !== false);
 
 export interface DeckDoc {
   version: 1;
@@ -107,10 +139,11 @@ export interface DeckDoc {
 
 // ── What the PowerPoint builder receives ─────────────────────────────────
 
-export type RenderSlide =
+export type RenderSlide = (
   | { kind: "title"; title: string; subtitle: string; date?: string }
   | { kind: "lyrics"; lines: string[] }
-  | { kind: "blank" };
+  | { kind: "blank" }
+) & { override?: SlideOverride };
 
 export interface RenderSpec {
   fileName: string;
