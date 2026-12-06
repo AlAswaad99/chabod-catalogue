@@ -32,6 +32,16 @@ export async function saveDeck(
   if (id) {
     const { error } = await supabase.from("slide_decks").update(row).eq("id", id);
     if (error) return { data: null, error: error.message };
+    // A set list made from this deck follows its title, date and song order.
+    const { data: synced } = await supabase
+      .from("set_lists")
+      .update({ title: row.title, service_date: row.service_date, song_ids: doc.songs.map((s) => s.songId) })
+      .eq("deck_id", id)
+      .select("id");
+    if (synced?.length) {
+      revalidatePath("/admin/sets");
+      revalidatePath("/sets", "layout");
+    }
     revalidatePath("/admin/slides");
     return { data: { id }, error: null };
   }

@@ -13,9 +13,15 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
 
   const supabase = await createClient();
-  const [{ data, error }, fieldDefs] = await Promise.all([
+  const [{ data, error }, fieldDefs, { data: lists }] = await Promise.all([
     supabase.from("songs").select("id, number, title, lyrics, metadata").order("number").limit(2000),
     getFieldDefs(),
+    supabase
+      .from("set_lists")
+      .select("id, title, service_date, song_ids")
+      .eq("shared", true)
+      .order("service_date", { ascending: false, nullsFirst: true })
+      .limit(12),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -33,7 +39,11 @@ export async function GET() {
   }));
 
   return NextResponse.json(
-    { generatedAt: new Date().toISOString(), songs },
+    {
+      generatedAt: new Date().toISOString(),
+      songs,
+      setLists: (lists ?? []).map((l) => ({ id: l.id, title: l.title, serviceDate: l.service_date, songIds: l.song_ids })),
+    },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ListOrdered, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
+import { ListMusic, ListOrdered, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -17,6 +17,7 @@ import type { SearchableSong } from "@/lib/search/rank";
 const ADMIN_ACTIONS = [
   { href: "/admin/songs/new", icon: Plus, name: "Add song" },
   { href: "/admin/slides", icon: Presentation, name: "Slides" },
+  { href: "/admin/sets", icon: ListMusic, name: "Set lists" },
   { href: "/admin/import", icon: Upload, name: "Import lyrics" },
   { href: "/admin/renumber", icon: ListOrdered, name: "Renumber songs" },
   { href: "/admin/members", icon: Users, name: "Members" },

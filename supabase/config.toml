@@ -416,6 +416,11 @@ verify_jwt = false
 [functions.telegram-webhook]
 verify_jwt = false
 
+# The app's server action calls this with the admin's access token; the
+# function checks the token and the admin role itself.
+[functions.telegram-notify]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

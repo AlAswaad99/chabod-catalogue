@@ -1,6 +1,10 @@
 "use client";
 
-import { Maximize2, Minimize2, Pencil } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil } from "lucide-react";
+import { StageView } from "@/components/stage-view";
 import { useFullscreen } from "@/lib/fullscreen";
 import { SongAttachmentsManager } from "@/components/song-attachments-manager";
 import { SongLyrics } from "@/components/song-lyrics";
@@ -16,20 +20,39 @@ import type { DockedPlayerRecording } from "@/components/ui/docked-player";
 import type { AttachmentWithUrl } from "@/components/song-attachments-manager";
 import type { Song } from "@/types/song";
 
+export interface ListNav {
+  listId: string;
+  title: string;
+  index: number;
+  count: number;
+  prev: { href: string; title: string } | null;
+  next: { href: string; title: string } | null;
+}
+
 export function SongDetailView({
   song,
   metaFields,
   isAdmin,
   playableRecordings,
   signedAttachments,
+  listNav = null,
 }: {
   song: Song;
   metaFields: MetaGridField[];
   isAdmin: boolean;
   playableRecordings: DockedPlayerRecording[];
   signedAttachments: AttachmentWithUrl[];
+  listNav?: ListNav | null;
 }) {
   const { fullscreen, setFullscreen } = useFullscreen();
+  const [stage, setStage] = useState(false);
+  const swipe = useListSwipe(stage ? null : listNav);
+  const stageView = stage && (
+    <StageView
+      songs={[{ id: song.id, number: song.number, title: song.title, lyrics: song.lyrics }]}
+      onExit={() => setStage(false)}
+    />
+  );
 
   // Reading focus mode: just the lyrics and the docked player, on an
   // otherwise clean screen — no TopBar, header, metadata, recordings
@@ -57,6 +80,7 @@ export function SongDetailView({
         </div>
 
         <DockedPlayer recordings={playableRecordings} />
+        {stageView}
       </div>
     );
   }
@@ -64,12 +88,12 @@ export function SongDetailView({
   // The tablet split-view's list column is rendered by the (browse) layout
   // (BrowseShell), so this view is just the reading pane.
   return (
-    <div className="tablet:flex desktop:block">
+    <div className="tablet:flex desktop:block" {...swipe}>
       <div
         className={`tablet:min-w-0 tablet:flex-1 ${playableRecordings.length > 0 ? "pb-[72px] desktop:pb-0" : ""}`}
       >
         <TopBar
-          backHref="/catalogue"
+          backHref={listNav ? `/sets/${listNav.listId}` : "/catalogue"}
           noBorder
           right={
             <div className="flex items-center gap-1.5 desktop:gap-2">
@@ -86,12 +110,16 @@ export function SongDetailView({
                   details={metaFields.map((f) => ({ name: f.name, value: f.value }))}
                   isAdmin={isAdmin}
                   onFullscreen={() => setFullscreen(true)}
+                  onStage={() => setStage(true)}
                   recordingCount={signedAttachments.length}
                 />
               </div>
               {/* Desktop: room for everything, labelled. */}
               <div className="hidden desktop:block">
                 <Button variant="icon" icon={Maximize2} onClick={() => setFullscreen(true)} aria-label="Read fullscreen" />
+              </div>
+              <div className="hidden desktop:block">
+                <Button variant="icon" icon={MonitorPlay} onClick={() => setStage(true)} aria-label="Stage mode" />
               </div>
               {isAdmin && (
                 <>
@@ -114,6 +142,8 @@ export function SongDetailView({
             </div>
           }
         />
+
+        {listNav && <ListNavBar nav={listNav} />}
 
         <div className="desktop:flex">
           <div className="min-w-0 flex-1 desktop:max-w-[600px] desktop:px-14">
@@ -145,6 +175,75 @@ export function SongDetailView({
           <DockedPlayer recordings={playableRecordings} aboveBottomNav={isAdmin} spanTabletRightColumn />
         </div>
       </div>
+      {stageView}
     </div>
   );
+}
+
+function ListNavBar({ nav }: { nav: ListNav }) {
+  const step = "flex size-11 shrink-0 items-center justify-center text-ink aria-disabled:pointer-events-none aria-disabled:opacity-30";
+  return (
+    <nav aria-label="Set list" className="mx-5 mb-3 flex items-center gap-1 rounded-md border border-rule bg-surface desktop:mx-14 desktop:max-w-[600px]">
+      {nav.prev ? (
+        <Link href={nav.prev.href} className={step} aria-label={`Previous: ${nav.prev.title}`}>
+          <ChevronLeft size={22} />
+        </Link>
+      ) : (
+        <span className={step} aria-disabled>
+          <ChevronLeft size={22} />
+        </span>
+      )}
+      <Link href={`/sets/${nav.listId}`} className="min-w-0 flex-1 truncate text-center">
+        <span className="type-meta text-ink">{nav.title}</span>
+        <span className="type-meta text-muted-foreground">
+          {" "}
+          · {nav.index + 1} of {nav.count}
+        </span>
+      </Link>
+      {nav.next ? (
+        <Link href={nav.next.href} className={step} aria-label={`Next: ${nav.next.title}`}>
+          <ChevronRight size={22} />
+        </Link>
+      ) : (
+        <span className={step} aria-disabled>
+          <ChevronRight size={22} />
+        </span>
+      )}
+    </nav>
+  );
+}
+
+// Swipe or arrow keys to the previous/next song when reading through a set list.
+function useListSwipe(nav: ListNav | null) {
+  const router = useRouter();
+  const [start, setStart] = useState<{ x: number; y: number } | null>(null);
+  const prev = nav?.prev?.href;
+  const next = nav?.next?.href;
+
+  useEffect(() => {
+    if (!prev && !next) return;
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable=true], [role=menu], [role=dialog]")) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "ArrowLeft" && prev) router.push(prev);
+      if (e.key === "ArrowRight" && next) router.push(next);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prev, next, router]);
+
+  if (!prev && !next) return {};
+  return {
+    onTouchStart: (e: React.TouchEvent) => setStart({ x: e.touches[0].clientX, y: e.touches[0].clientY }),
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (!start) return;
+      const dx = e.changedTouches[0].clientX - start.x;
+      const dy = e.changedTouches[0].clientY - start.y;
+      setStart(null);
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
+      const target = dx < 0 ? next : prev;
+      if (target) router.push(target);
+    },
+  };
 }

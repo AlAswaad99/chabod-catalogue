@@ -1,35 +1,131 @@
 // Receives updates from the Telegram Bot API (configured via setWebhook,
-// see docs/telegram-bot-setup.md once the bot exists). Handles two cases:
+// see docs/telegram-bot-setup.md).
 //
-// 1. /start — greets the user and asks them to share their phone number
-//    via Telegram's native "request contact" button (proves they own the
-//    Telegram account associated with that number).
-// 2. A shared contact — links phone_number -> telegram_chat_id in
-//    telegram_links, but only if that phone is on the choir's allowlist.
+// Not linked yet: /start asks for the phone number through Telegram's
+// "request contact" button (proving the sender owns it); a shared contact
+// links phone_number -> telegram_chat_id if the phone is on the allowlist.
+//
+// Linked members: /song <number or words> sends the lyrics, /set the next
+// shared set list, /stop and /start turn set-list announcements off and on.
+// A plain message is read as /song.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  APP_URL,
+  escapeHtml,
+  foldForSearch,
+  pad3,
+  sendMessage,
+  setListMessage,
+  songMessages,
+} from "../_shared/telegram.ts";
 
-const TELEGRAM_BOT_TOKEN = Deno.env.get("telegram_bot_token") ?? "";
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("telegram_webhook_secret") ?? "";
 
-const supabase = createClient(
-  Deno.env.get("SUPABASE_URL")!,
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-);
+const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+const ok = () => new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
 
 function normalizePhone(raw: string): string {
   return raw.startsWith("+") ? raw : `+${raw}`;
 }
 
-async function sendMessage(chatId: number, text: string, extra: Record<string, unknown> = {}) {
-  if (!TELEGRAM_BOT_TOKEN) {
-    console.log(`[telegram-webhook:DEV] would send to ${chatId}: ${text}`);
+const SHARE_KEYBOARD = {
+  reply_markup: {
+    keyboard: [[{ text: "Share my phone number", request_contact: true }]],
+    resize_keyboard: true,
+    one_time_keyboard: true,
+  },
+};
+
+const HELP = [
+  "<b>What I can do</b>",
+  "/song 22 — the lyrics of song No. 22",
+  "/song words — find a song by its title or lyrics",
+  "/set — the next set list",
+  "/stop — stop set-list announcements",
+  "/start — turn them back on",
+  "",
+  "You can also just send a number or a few words.",
+  "",
+  `Login codes for the catalogue arrive here too: ${APP_URL}`,
+].join("\n");
+
+interface SongRow {
+  id: string;
+  number: number;
+  title: string;
+  lyrics: { type: string; text: string }[];
+}
+
+async function sendSong(chatId: number, song: SongRow) {
+  for (const text of songMessages(song)) await sendMessage(chatId, text);
+}
+
+async function findSong(chatId: number, query: string) {
+  const q = query.trim();
+  if (!q) {
+    await sendMessage(chatId, "Send a song number or a few words, e.g. <code>/song 22</code>.");
     return;
   }
-  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, ...extra }),
-  });
+
+  if (/^\d{1,4}$/.test(q)) {
+    const { data } = await supabase.from("songs").select("id, number, title, lyrics").eq("number", Number(q)).maybeSingle();
+    if (data) await sendSong(chatId, data as SongRow);
+    else await sendMessage(chatId, `There's no song No. ${pad3(Number(q))}.`);
+    return;
+  }
+
+  const { data } = await supabase.from("songs").select("id, number, title, lyrics").order("number").limit(2000);
+  const songs = (data ?? []) as SongRow[];
+  const needle = foldForSearch(q);
+  const byTitle = songs.filter((s) => foldForSearch(s.title).includes(needle));
+  const matches = byTitle.length
+    ? byTitle
+    : songs.filter((s) => (s.lyrics ?? []).some((l) => foldForSearch(l.text ?? "").includes(needle)));
+
+  if (matches.length === 0) {
+    await sendMessage(chatId, `No song matches “${escapeHtml(q)}”.`);
+  } else if (matches.length === 1) {
+    await sendSong(chatId, matches[0]);
+  } else {
+    const shown = matches.slice(0, 12);
+    const lines = shown.map((s) => `/song_${s.number} · ${escapeHtml(s.title)}`);
+    const more = matches.length > shown.length ? `\n…and ${matches.length - shown.length} more. Add a word to narrow it down.` : "";
+    await sendMessage(chatId, `${matches.length} songs match. Tap one:\n\n${lines.join("\n")}${more}`);
+  }
+}
+
+async function nextSetList(chatId: number) {
+  // Yesterday in UTC, so a Sunday list is still "next" all of Sunday in any nearby time zone.
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const { data: upcoming } = await supabase
+    .from("set_lists")
+    .select("id, title, service_date, song_ids")
+    .eq("shared", true)
+    .gte("service_date", since)
+    .order("service_date")
+    .limit(1);
+  let list = upcoming?.[0];
+  if (!list) {
+    const { data: latest } = await supabase
+      .from("set_lists")
+      .select("id, title, service_date, song_ids")
+      .eq("shared", true)
+      .order("updated_at", { ascending: false })
+      .limit(1);
+    list = latest?.[0];
+  }
+  if (!list) {
+    await sendMessage(chatId, "No set list has been shared yet.");
+    return;
+  }
+  const ids = list.song_ids as string[];
+  const { data: rows } = ids.length
+    ? await supabase.from("songs").select("id, number, title").in("id", ids)
+    : { data: [] };
+  const byId = new Map((rows ?? []).map((s) => [s.id, s]));
+  const songs = ids.map((id) => byId.get(id)).filter((s) => !!s);
+  await sendMessage(chatId, setListMessage(list, songs, "Set list"));
 }
 
 Deno.serve(async (req) => {
@@ -44,10 +140,7 @@ Deno.serve(async (req) => {
 
   const update = await req.json();
   const message = update.message;
-
-  if (!message) {
-    return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
-  }
+  if (!message) return ok();
 
   const chatId = message.chat.id as number;
 
@@ -55,22 +148,11 @@ Deno.serve(async (req) => {
     // Only the sender's own number may be linked; a forwarded contact card
     // would otherwise send someone else's login codes to this chat.
     if (message.chat.type !== "private" || !message.from || message.contact.user_id !== message.from.id) {
-      await sendMessage(
-        chatId,
-        "Please use the “Share my phone number” button to link your own number.",
-        {
-          reply_markup: {
-            keyboard: [[{ text: "Share my phone number", request_contact: true }]],
-            resize_keyboard: true,
-            one_time_keyboard: true,
-          },
-        },
-      );
-      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+      await sendMessage(chatId, "Please use the “Share my phone number” button to link your own number.", SHARE_KEYBOARD);
+      return ok();
     }
 
     const phone = normalizePhone(message.contact.phone_number);
-
     const { data: allowed } = await supabase
       .from("allowed_users")
       .select("phone_number")
@@ -78,11 +160,8 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (!allowed) {
-      await sendMessage(
-        chatId,
-        `${phone} isn't on the choir's member list yet. Ask an admin to add you, then try again.`,
-      );
-      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+      await sendMessage(chatId, `${escapeHtml(phone)} isn't on the choir's member list yet. Ask an admin to add you, then try again.`);
+      return ok();
     }
 
     await supabase.from("telegram_links").upsert({
@@ -93,28 +172,66 @@ Deno.serve(async (req) => {
 
     await sendMessage(
       chatId,
-      "Phone number linked! Go back to the catalogue and request your login code — it'll show up right here.",
+      "Phone number linked! Go back to the catalogue and request your login code — it'll show up right here.\n\nSend /help to see what else I can do.",
       { reply_markup: { remove_keyboard: true } },
     );
-    return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    return ok();
   }
 
-  if (typeof message.text === "string" && message.text.startsWith("/start")) {
+  if (typeof message.text !== "string") return ok();
+  const text = message.text.trim();
+  const [rawCommand, ...rest] = text.split(/\s+/);
+  // "/song@ChabodBot 22" in groups carries the bot's name.
+  const command = rawCommand.startsWith("/") ? rawCommand.split("@")[0].toLowerCase() : null;
+  const args = rest.join(" ");
+
+  const { data: link } = await supabase
+    .from("telegram_links")
+    .select("phone_number")
+    .eq("telegram_chat_id", chatId)
+    .maybeSingle();
+
+  if (!link) {
     await sendMessage(
       chatId,
-      "Welcome to the Chabod Choir Catalogue bot! Tap the button below to link your phone number so login codes can be sent here.",
-      {
-        reply_markup: {
-          keyboard: [[{ text: "Share my phone number", request_contact: true }]],
-          resize_keyboard: true,
-          one_time_keyboard: true,
-        },
-      },
+      command === "/start"
+        ? "Welcome to the Chabod Choir Catalogue bot! Tap the button below to link your phone number so login codes can be sent here."
+        : "Link your phone number first: tap the button below. Only choir members can use this bot.",
+      SHARE_KEYBOARD,
     );
+    return ok();
   }
 
-  return new Response(JSON.stringify({}), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+  // Tappable "/song_22" from a list of matches.
+  const tapped = command?.match(/^\/song_(\d+)$/);
+  if (tapped) {
+    await findSong(chatId, tapped[1]);
+    return ok();
+  }
+
+  switch (command) {
+    case "/start":
+      await supabase.from("telegram_links").update({ announcements: true }).eq("phone_number", link.phone_number);
+      await sendMessage(chatId, `You're linked, and set-list announcements are on.\n\n${HELP}`);
+      break;
+    case "/stop":
+      await supabase.from("telegram_links").update({ announcements: false }).eq("phone_number", link.phone_number);
+      await sendMessage(chatId, "Set-list announcements are off. Send /start to turn them back on. Login codes still come here.");
+      break;
+    case "/help":
+      await sendMessage(chatId, HELP);
+      break;
+    case "/set":
+      await nextSetList(chatId);
+      break;
+    case "/song":
+      await findSong(chatId, args);
+      break;
+    case null:
+      await findSong(chatId, text);
+      break;
+    default:
+      await sendMessage(chatId, `I don't know ${escapeHtml(rawCommand)}.\n\n${HELP}`);
+  }
+  return ok();
 });

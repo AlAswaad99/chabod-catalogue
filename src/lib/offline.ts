@@ -15,9 +15,18 @@ export interface OfflineSong {
   details: { name: string; value: string }[];
 }
 
+export interface OfflineSetList {
+  id: string;
+  title: string;
+  serviceDate: string | null;
+  songIds: string[];
+}
+
 export interface OfflinePayload {
   generatedAt: string;
   songs: OfflineSong[];
+  /** Shared set lists, newest service first. Missing in copies saved before set lists existed. */
+  setLists?: OfflineSetList[];
 }
 
 export async function readOfflineSongs(): Promise<OfflinePayload | null> {

@@ -27,7 +27,9 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
   const isFocusRoute =
     /^\/admin\/songs\/(new|[^/]+\/edit)$/.test(pathname) ||
     pathname === "/admin/import" ||
-    /^\/admin\/slides\/[^/]+$/.test(pathname);
+    /^\/admin\/slides\/[^/]+$/.test(pathname) ||
+    /^\/admin\/sets\/[^/]+$/.test(pathname) ||
+    /^\/sets\/[^/]+\/stage$/.test(pathname);
   const isReadingRoute = pathname.startsWith("/songs/");
 
   // Song detail's reading focus mode hides all admin chrome — DesktopRail,

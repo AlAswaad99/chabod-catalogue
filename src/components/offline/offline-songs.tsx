@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, WifiOff } from "lucide-react";
+import { ArrowLeft, ListMusic, WifiOff } from "lucide-react";
 import { readOfflineSongs, type OfflinePayload } from "@/lib/offline";
+import { formatServiceDate } from "@/lib/set-lists";
 import { searchSongs } from "@/lib/search/rank";
 import { SongLyrics } from "@/components/song-lyrics";
 import { ReadingSizeControl } from "@/components/reading-size-control";
@@ -19,8 +20,9 @@ function subscribeOnline(cb: () => void) {
   };
 }
 
-function songIdFromUrl(): string | null {
-  return new URLSearchParams(window.location.search).get("song");
+function viewFromUrl(): { songId: string | null; listId: string | null } {
+  const q = new URLSearchParams(window.location.search);
+  return { songId: q.get("song"), listId: q.get("list") };
 }
 
 // "Saved songs": the catalogue as last saved on this device, readable with no
@@ -30,6 +32,7 @@ export function OfflineSongs() {
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const [data, setData] = useState<OfflinePayload | null | undefined>(undefined);
   const [songId, setSongId] = useState<string | null>(null);
+  const [listId, setListId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -37,11 +40,16 @@ export function OfflineSongs() {
     readOfflineSongs().then((d) => {
       if (alive) setData(d);
     });
-    const fromUrl = songIdFromUrl();
+    const fromUrl = viewFromUrl();
     // The URL is only known in the browser; read it once after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (fromUrl) setSongId(fromUrl);
-    const onPop = () => setSongId(songIdFromUrl());
+    setSongId(fromUrl.songId);
+    setListId(fromUrl.listId);
+    const onPop = () => {
+      const v = viewFromUrl();
+      setSongId(v.songId);
+      setListId(v.listId);
+    };
     window.addEventListener("popstate", onPop);
     return () => {
       alive = false;
@@ -60,10 +68,17 @@ export function OfflineSongs() {
     [songs, query],
   );
   const song = songId ? songs.find((s) => s.id === songId) : undefined;
+  const setLists = data?.setLists ?? [];
+  const setList = listId ? setLists.find((l) => l.id === listId) : undefined;
+  const songById = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
 
-  function open(id: string | null) {
+  function open(id: string | null, list: string | null = null) {
     setSongId(id);
-    window.history.pushState(null, "", id ? `/offline?song=${id}` : "/offline");
+    setListId(list);
+    const q = new URLSearchParams();
+    if (id) q.set("song", id);
+    if (list) q.set("list", list);
+    window.history.pushState(null, "", q.size ? `/offline?${q}` : "/offline");
     window.scrollTo(0, 0);
   }
 
@@ -106,7 +121,12 @@ export function OfflineSongs() {
       <div className="min-h-dvh pb-10">
         {banner}
         <header className="flex h-[60px] items-center gap-2 px-4">
-          <Button variant="icon" icon={ArrowLeft} aria-label="Back to saved songs" onClick={() => open(null)} />
+          <Button
+            variant="icon"
+            icon={ArrowLeft}
+            aria-label={setList ? "Back to the set list" : "Back to saved songs"}
+            onClick={() => open(null, setList ? setList.id : null)}
+          />
           <div className="flex-1" />
           <ReadingSizeControl />
         </header>
@@ -122,6 +142,39 @@ export function OfflineSongs() {
     );
   }
 
+  if (setList) {
+    return (
+      <div className="min-h-dvh pb-10">
+        {banner}
+        <header className="flex h-[60px] items-center gap-2 px-4">
+          <Button variant="icon" icon={ArrowLeft} aria-label="Back to saved songs" onClick={() => open(null)} />
+        </header>
+        <div className="space-y-1 border-b border-rule px-5 pb-4">
+          <p className="type-mono text-muted-foreground">{formatServiceDate(setList.serviceDate)}</p>
+          <h1 className="type-song-title text-ink">{setList.title}</h1>
+        </div>
+        <ol className="px-4">
+          {setList.songIds.map((id, i) => {
+            const s = songById.get(id);
+            return s ? (
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => open(s.id, setList.id)}
+                  className="grid w-full grid-cols-[28px_52px_1fr] items-start gap-2 border-b border-rule py-3 text-left"
+                >
+                  <span className="type-mono pt-0.5 text-muted-foreground">{i + 1}</span>
+                  <span className="type-mono pt-0.5 text-brand">{String(s.number).padStart(3, "0")}</span>
+                  <span className="type-list-title truncate text-ink">{s.title}</span>
+                </button>
+              </li>
+            ) : null;
+          })}
+        </ol>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-dvh pb-10">
       {banner}
@@ -132,6 +185,23 @@ export function OfflineSongs() {
       <div className="sticky top-0 z-10 bg-ground px-4 pb-3">
         <SearchBar value={query} onChange={setQuery} placeholder="Search title or lyrics…" />
       </div>
+      {setLists.length > 0 && query.trim() === "" && (
+        <div className="px-4 pb-4">
+          <p className="type-section-label pb-1">Set lists</p>
+          {setLists.slice(0, 4).map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => open(null, l.id)}
+              className="flex w-full items-center gap-3 border-b border-rule py-3 text-left"
+            >
+              <ListMusic size={18} className="shrink-0 text-brand" aria-hidden />
+              <span className="type-list-title min-w-0 flex-1 truncate text-ink">{l.title}</span>
+              <span className="type-meta shrink-0">{formatServiceDate(l.serviceDate)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="px-4">
         {results.map(({ song: s }) => (
           <button

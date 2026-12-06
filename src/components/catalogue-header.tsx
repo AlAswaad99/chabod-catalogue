@@ -1,7 +1,7 @@
 "use client";
 
 import { clearOfflineData } from "@/lib/offline";
-import { LogOut, Moon, Sun } from "lucide-react";
+import { ListMusic, LogOut, Moon, Sun } from "lucide-react";
 import NumberFlow from "@number-flow/react";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ export function CatalogueHeader({ isAdmin, songCount }: { isAdmin: boolean; song
         <span className="type-meta tabular-nums">
           <NumberFlow value={songCount} /> {songCount === 1 ? "song" : "songs"}
         </span>
+        <Button variant="icon" icon={ListMusic} href="/sets" aria-label="Set lists" />
         {!isAdmin && (
           <>
             <Button

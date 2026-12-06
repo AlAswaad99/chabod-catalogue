@@ -2,24 +2,33 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
-import { SongDetailView } from "@/components/song-detail-view";
+import { SongDetailView, type ListNav } from "@/components/song-detail-view";
+import { positionInList, songInListHref } from "@/lib/set-lists";
 import type { Song, SongAttachment } from "@/types/song";
 
 function formatMetadataValue(value: unknown): string {
   return Array.isArray(value) ? value.join(", ") : String(value);
 }
 
-export default async function SongDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SongDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ list?: string; i?: string }>;
+}) {
   const { id } = await params;
+  const { list: listId, i } = await searchParams;
   const supabase = await createClient();
 
   // Everything the page needs is requested at once — the session claims are
   // local (no network), so the three queries below are the only round trips.
-  const [user, fieldDefList, { data: songRow, error }, { data: attachments }] = await Promise.all([
+  const [user, fieldDefList, { data: songRow, error }, { data: attachments }, listNav] = await Promise.all([
     getSessionUser(),
     getFieldDefs(),
     supabase.from("songs").select("*").eq("id", id).maybeSingle(),
     supabase.from("song_attachments").select("*").eq("song_id", id).order("created_at"),
+    listId ? loadListNav(supabase, listId, id, i) : Promise.resolve(null),
   ]);
   const isAdmin = user?.isAdmin ?? false;
 
@@ -68,6 +77,29 @@ export default async function SongDetailPage({ params }: { params: Promise<{ id:
       isAdmin={isAdmin}
       playableRecordings={playableRecordings}
       signedAttachments={signedAttachments}
+      listNav={listNav}
     />
   );
+}
+
+// Previous/next through a set list when the song was opened from one.
+async function loadListNav(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  listId: string,
+  songId: string,
+  i: string | undefined,
+): Promise<ListNav | null> {
+  const { data: list } = await supabase.from("set_lists").select("id, title, song_ids").eq("id", listId).maybeSingle();
+  if (!list) return null;
+  const hint = i !== undefined && /^\d+$/.test(i) ? Number(i) : null;
+  const pos = positionInList(list.song_ids, songId, hint);
+  if (!pos) return null;
+  const ids = [pos.prev?.id, pos.next?.id].filter((x): x is string => !!x);
+  const { data: rows } = ids.length
+    ? await supabase.from("songs").select("id, title").in("id", ids)
+    : { data: [] as { id: string; title: string }[] };
+  const titleOf = new Map((rows ?? []).map((r) => [r.id, r.title]));
+  const link = (p: { id: string; index: number } | null) =>
+    p ? { href: songInListHref(list.id, p.id, p.index), title: titleOf.get(p.id) ?? "" } : null;
+  return { listId: list.id, title: list.title, index: pos.index, count: pos.count, prev: link(pos.prev), next: link(pos.next) };
 }

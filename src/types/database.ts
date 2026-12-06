@@ -153,6 +153,45 @@ export type Database = {
           },
         ];
       };
+      set_lists: {
+        Row: {
+          announced_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          deck_id: string | null;
+          id: string;
+          service_date: string | null;
+          shared: boolean;
+          song_ids: string[];
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          announced_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          deck_id?: string | null;
+          id?: string;
+          service_date?: string | null;
+          shared?: boolean;
+          song_ids?: string[];
+          title?: string;
+          updated_at?: string;
+        };
+        Update: {
+          announced_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          deck_id?: string | null;
+          id?: string;
+          service_date?: string | null;
+          shared?: boolean;
+          song_ids?: string[];
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       slide_decks: {
         Row: {
           created_at: string;
@@ -221,18 +260,21 @@ export type Database = {
       };
       telegram_links: {
         Row: {
+          announcements: boolean;
           linked_at: string;
           phone_number: string;
           telegram_chat_id: number;
           telegram_username: string | null;
         };
         Insert: {
+          announcements?: boolean;
           linked_at?: string;
           phone_number: string;
           telegram_chat_id: number;
           telegram_username?: string | null;
         };
         Update: {
+          announcements?: boolean;
           linked_at?: string;
           phone_number?: string;
           telegram_chat_id?: number;

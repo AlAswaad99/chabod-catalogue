@@ -7,6 +7,7 @@ import {
   FileText,
   FileType,
   Maximize2,
+  MonitorPlay,
   Trash,
 } from "lucide-react";
 import { DeleteSongDialog } from "@/components/delete-song-dialog";
@@ -121,12 +122,14 @@ export function SongMoreMenu({
   details,
   isAdmin,
   onFullscreen,
+  onStage,
   recordingCount = 0,
 }: {
   song: Song;
   details: Details;
   isAdmin: boolean;
   onFullscreen: () => void;
+  onStage?: () => void;
   recordingCount?: number;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -147,6 +150,12 @@ export function SongMoreMenu({
             <Maximize2 aria-hidden />
             <span className="text-sm font-medium">Read fullscreen</span>
           </DropdownMenuItem>
+          {onStage && (
+            <DropdownMenuItem onClick={onStage} className="gap-3 px-2.5 py-2.5">
+              <MonitorPlay aria-hidden />
+              <span className="text-sm font-medium">Stage mode</span>
+            </DropdownMenuItem>
+          )}
           {isAdmin && <ExportItems song={song} details={details} />}
           {isAdmin && (
             <DropdownMenuItem

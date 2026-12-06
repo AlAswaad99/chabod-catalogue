@@ -10,7 +10,7 @@ import type { LyricsSection } from "@/types/song";
 // Wake Lock is feature-detected (not every browser has it) — best-effort,
 // re-acquired if the tab was hidden when it got released. Scoped to this
 // component's lifetime, i.e. while a song's lyrics are on screen.
-function useWakeLockWhileMounted() {
+export function useWakeLockWhileMounted() {
   useEffect(() => {
     if (!("wakeLock" in navigator)) return;
 

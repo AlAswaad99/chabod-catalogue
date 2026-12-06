@@ -6,7 +6,10 @@ import { Check, Download, Palette, Redo2, Save, Undo2 } from "lucide-react";
 import { addSongs, emptyDeck, newSongEntry, renderSlides, setMaxLines } from "@/lib/slides/deck-model";
 import { hasOverride, slideStyle, withStyleDefaults, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
 import type { EditorSong } from "@/lib/slides/load";
+import Link from "next/link";
 import { saveDeck, saveHouseStyle } from "@/lib/actions/slide-decks";
+import { setDeckShared } from "@/lib/actions/set-lists";
+import { CheckCard } from "@/components/ui/check-card";
 import { useToast } from "@/components/ui/toast";
 import { TopBar } from "@/components/ui/top-bar";
 import { TextInput } from "@/components/ui/text-input";
@@ -33,12 +36,15 @@ export function DeckEditor({
   houseStyle: initialHouseStyle,
   songs,
   backgroundUrls: initialBackgroundUrls,
+  setList: initialSetList,
 }: {
   deckId: string | null;
   initialDoc: DeckDoc | null;
   houseStyle: DeckStyle;
   songs: EditorSong[];
   backgroundUrls: Record<string, string>;
+  /** The set list made from this deck, if it was ever shared. */
+  setList: { id: string; shared: boolean } | null;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -63,6 +69,8 @@ export function DeckEditor({
   const [savingHouse, setSavingHouse] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [setList, setSetList] = useState(initialSetList);
+  const [sharing, setSharing] = useState(false);
 
   // Decks saved before a setting existed get its default.
   const style = withStyleDefaults(doc.style ?? houseStyle);
@@ -153,6 +161,20 @@ export function DeckEditor({
       setDeckId(data.id);
       router.replace(`/admin/slides/${data.id}`);
     }
+  }
+
+  async function toggleShare(shared: boolean) {
+    if (!deckId) return;
+    setSharing(true);
+    setError(null);
+    const { data, error: err, warning } = await setDeckShared(deckId, doc, shared);
+    setSharing(false);
+    if (err || !data) {
+      setError(err ?? "Couldn't change sharing.");
+      return;
+    }
+    setSetList({ id: data.id, shared });
+    showToast(warning ?? (shared ? "Shared with members" : "No longer shared"));
   }
 
   async function handleDownload() {
@@ -256,6 +278,26 @@ export function DeckEditor({
               onChange={(e) => change(setMaxLines(doc, Math.min(10, Math.max(1, Number(e.target.value) || 4))))}
               compact
               className="w-24"
+            />
+            <CheckCard
+              checked={!!setList?.shared}
+              onChange={toggleShare}
+              disabled={!deckId || sharing}
+              label="Share with members as a set list"
+              description={
+                !deckId ? (
+                  "Save the deck first."
+                ) : setList?.shared ? (
+                  <>
+                    Members see these songs, in this order, under Set lists. It follows the deck each time you save.{" "}
+                    <Link href={`/sets/${setList.id}`} className="font-semibold text-brand underline-offset-2 hover:underline">
+                      Open set list
+                    </Link>
+                  </>
+                ) : (
+                  "Members see these songs, in this order, under Set lists. Linked members get a Telegram message the first time."
+                )
+              }
             />
           </section>
 
