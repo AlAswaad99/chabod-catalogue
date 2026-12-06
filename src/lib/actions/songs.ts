@@ -105,6 +105,20 @@ export async function saveSong(
   return { data, error: null };
 }
 
+// Import's "Replace its lyrics": the title and details stay as they are.
+export async function replaceSongLyrics(id: string, lyrics: LyricsSection[]): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("songs")
+    .update({ lyrics: lyrics as unknown as NonNullable<Json> })
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) return { error: error.message };
+  revalidatePath("/", "layout");
+  return { error: null };
+}
+
 export interface SetSongNumberResult {
   number: number;
   /** The song that had the requested number and now holds this song's old one. */

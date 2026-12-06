@@ -1,20 +1,27 @@
 import { createClient } from "@/lib/supabase/server";
 import { getFieldDefs } from "@/lib/data";
 import { BulkImport } from "@/components/bulk-import";
+import { sectionFirstLines } from "@/lib/bulk-import/match";
+import type { LyricsSection } from "@/types/song";
 
 export default async function ImportPage() {
   const supabase = await createClient();
-  const [fieldDefs, { data: numberRows }] = await Promise.all([
+  const [fieldDefs, { data: rows }] = await Promise.all([
     getFieldDefs(),
-    // id/number/title of every song, so each draft can say which song a typed
-    // number would clash with.
-    supabase.from("songs").select("id, number, title").order("number"),
+    // Every song's number and title (to name number clashes) and the first
+    // line of each section (to spot a pasted song that's already here).
+    supabase.from("songs").select("id, number, title, lyrics").order("number"),
   ]);
 
   return (
     <BulkImport
       fieldDefs={fieldDefs}
-      songNumbers={(numberRows ?? []).map((r) => ({ id: r.id, number: r.number, title: r.title }))}
+      catalogue={(rows ?? []).map((r) => ({
+        id: r.id,
+        number: r.number,
+        title: r.title,
+        firstLines: sectionFirstLines((r.lyrics ?? []) as unknown as LyricsSection[]),
+      }))}
     />
   );
 }

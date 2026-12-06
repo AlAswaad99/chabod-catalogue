@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Merge, Plus, Undo2, X } from "lucide-react";
+import { ArrowRight, Check, Link2, Merge, Plus, Undo2, X } from "lucide-react";
 import { parseBulkImportText, type ParsedSongDraft } from "@/lib/bulk-import/parse";
 import { createOrGetMetadataField, addOptionToField } from "@/lib/actions/metadata-fields";
-import { saveSong } from "@/lib/actions/songs";
+import { replaceSongLyrics, saveSong, setSongNumber } from "@/lib/actions/songs";
+import { defaultChoice, findMatch, type CatalogueSong, type MatchChoice, type SongMatch } from "@/lib/bulk-import/match";
 import { useToast } from "@/components/ui/toast";
 import { TopBar } from "@/components/ui/top-bar";
 import { TextArea, TextInput, Select } from "@/components/ui/text-input";
@@ -45,7 +46,8 @@ interface DraftState {
 
 type EntryStatus =
   | { kind: "pending" }
-  | { kind: "saved"; id: string; number: number }
+  /** Done: added, renumbered, lyrics replaced, or left as it is. `message` says which. */
+  | { kind: "saved"; id: string; number: number; message: string }
   | { kind: "discarded" };
 
 interface Entry {
@@ -60,6 +62,10 @@ interface Entry {
   status: EntryStatus;
   saving: boolean;
   error: string | null;
+  /** The catalogue song this paste looks like, found when it was read. */
+  match: SongMatch | null;
+  /** What to do about the match; null = the default for it. */
+  choice: MatchChoice | null;
 }
 
 interface SongNumber {
@@ -95,8 +101,10 @@ function toDraftState(p: ParsedSongDraft): DraftState {
   };
 }
 
-function newEntry(p: ParsedSongDraft, key?: string, status?: EntryStatus): Entry {
+function newEntry(p: ParsedSongDraft, catalogue: CatalogueSong[], key?: string, status?: EntryStatus): Entry {
   return {
+    match: findMatch(p, catalogue),
+    choice: null,
     key: key ?? makeId(),
     baseRaw: p.rawBlock,
     draft: toDraftState(p),
@@ -111,14 +119,14 @@ function newEntry(p: ParsedSongDraft, key?: string, status?: EntryStatus): Entry
 // Matches freshly parsed drafts to the existing entries by position. Untouched
 // drafts follow the pasted text; ones the user has edited are never overwritten
 // silently — they get a `pendingRaw` and the editor asks first.
-function reconcile(prev: Entry[], parsed: ParsedSongDraft[]): Entry[] {
+function reconcile(prev: Entry[], parsed: ParsedSongDraft[], catalogue: CatalogueSong[]): Entry[] {
   const next: Entry[] = [];
   parsed.forEach((p, i) => {
     const e = prev[i];
-    if (!e) next.push(newEntry(p));
+    if (!e) next.push(newEntry(p, catalogue));
     else if (e.status.kind === "saved") next.push(e);
     else if (e.baseRaw === p.rawBlock) next.push(e.pendingRaw ? { ...e, pendingRaw: null } : e);
-    else if (!e.edited) next.push(newEntry(p, e.key, e.status));
+    else if (!e.edited) next.push(newEntry(p, catalogue, e.key, e.status));
     else next.push({ ...e, pendingRaw: p });
   });
   // Text that was deleted from the paste: keep anything saved or hand-edited.
@@ -132,6 +140,8 @@ function numberOf(input: string): number | null {
   const t = input.trim();
   return /^\d+$/.test(t) ? parseInt(t, 10) : null;
 }
+
+const pad = (n: number) => String(n).padStart(3, "0");
 
 function firstLine(text: string): string {
   return (text.split("\n").find((l) => l.trim() !== "") ?? "").trim();
@@ -335,10 +345,10 @@ function DetailsEditor({
 
 export function BulkImport({
   fieldDefs,
-  songNumbers: initialSongNumbers,
+  catalogue,
 }: {
   fieldDefs: MetadataFieldDefinition[];
-  songNumbers: SongNumber[];
+  catalogue: CatalogueSong[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -351,12 +361,22 @@ export function BulkImport({
   // lines up with them, so editing it asks before re-reading everything.
   const [detached, setDetached] = useState(false);
   const [rawStale, setRawStale] = useState(false);
-  const [songNumbers, setSongNumbers] = useState(initialSongNumbers);
+  // Every song's number and title, kept current as songs are added or renumbered here.
+  const [songNumbers, setSongNumbers] = useState<SongNumber[]>(() =>
+    catalogue.map((s) => ({ id: s.id, number: s.number, title: s.title })),
+  );
 
   const entriesRef = useRef(entries);
   useEffect(() => {
     entriesRef.current = entries;
   });
+  // Save all runs saves back to back; a renumber can swap two songs, so the
+  // next save must see the numbers as they are now, not as last rendered.
+  const songNumbersRef = useRef(songNumbers);
+  function updateSongNumbers(fn: (prev: SongNumber[]) => SongNumber[]) {
+    songNumbersRef.current = fn(songNumbersRef.current);
+    setSongNumbers(songNumbersRef.current);
+  }
 
   const knownFields = fieldDefs.map((f) => ({ name: f.name, type: f.type }));
   const hasText = rawText.trim().length > 0;
@@ -374,7 +394,7 @@ export function BulkImport({
     const parsed = parseBulkImportText(next, knownFields);
     // Non-urgent: keeps typing in the textarea responsive on long pastes.
     startTransition(() => {
-      setEntries((prev) => reconcile(prev, parsed));
+      setEntries((prev) => reconcile(prev, parsed, catalogue));
     });
   }
 
@@ -389,7 +409,7 @@ export function BulkImport({
           used.add(match.key);
           return match;
         }
-        return newEntry(p);
+        return newEntry(p, catalogue);
       });
     });
     setSelected(0);
@@ -447,6 +467,8 @@ export function BulkImport({
         status: { kind: "pending" },
         saving: false,
         error: null,
+        match: null,
+        choice: null,
         draft: { title, titleIsGuess: true, items: after, details: [], numberInput: "", numberFromPaste: false },
       };
       const out = [...prev];
@@ -457,34 +479,59 @@ export function BulkImport({
     setDetached(true);
   }
 
+  // ── matches ──
+
+  const matchedSong = (entry: Entry, songs = songNumbers) =>
+    entry.match ? songs.find((s) => s.id === entry.match!.songId) : undefined;
+
+  function choiceFor(entry: Entry, songs = songNumbers): MatchChoice {
+    const song = matchedSong(entry, songs);
+    if (!entry.match || !song) return "new";
+    return entry.choice ?? defaultChoice(entry.match, numberOf(entry.draft.numberInput), song.number);
+  }
+
   // ── numbering ──
 
   // Numbers already used by saved songs plus the ones typed on other pending drafts.
-  function clashFor(entry: Entry): string | null {
+  function clashFor(entry: Entry, songs = songNumbers, all = entries): string | null {
     const n = numberOf(entry.draft.numberInput);
     if (n === null) return null;
-    const holder = songNumbers.find((s) => s.number === n);
+    const holder = songs.find((s) => s.number === n);
     if (holder && entry.draft.numberFromPaste) return null;
     if (holder) return `No. ${n} is already used by “${holder.title}”.`;
-    const other = entries.find(
-      (e) => e.key !== entry.key && e.status.kind === "pending" && numberOf(e.draft.numberInput) === n,
+    const other = all.find(
+      (e) =>
+        e.key !== entry.key &&
+        e.status.kind === "pending" &&
+        choiceFor(e, songs) === "new" &&
+        numberOf(e.draft.numberInput) === n,
     );
     if (other) return `No. ${n} is also typed on “${other.draft.title || "another draft"}”.`;
     return null;
   }
 
   // "No. 14" came from the paste but No. 14 is taken: say so, save as blank.
-  function pastedNumberNote(entry: Entry): string | null {
+  function pastedNumberNote(entry: Entry, songs = songNumbers): string | null {
     if (!entry.draft.numberFromPaste) return null;
     const n = numberOf(entry.draft.numberInput);
-    const holder = n === null ? undefined : songNumbers.find((s) => s.number === n);
+    const holder = n === null ? undefined : songs.find((s) => s.number === n);
     return holder
       ? `No. ${n} from the pasted text is already used by “${holder.title}”, so this song gets the next free number.`
       : null;
   }
 
-  function problemFor(entry: Entry): string | null {
+  function problemFor(entry: Entry, songs = songNumbers, all = entries): string | null {
     const d = entry.draft;
+    const choice = choiceFor(entry, songs);
+    if (choice === "skip") return null;
+    if (choice === "renumber" || choice === "replace") {
+      const raw = d.numberInput.trim();
+      const n = numberOf(raw);
+      if (choice === "renumber" && raw === "") return "Type the number to give it.";
+      if (raw !== "" && (n === null || n < 1 || n > MAX_NUMBER)) return `Song number must be a whole number between 1 and ${MAX_NUMBER}.`;
+      if (choice === "replace" && itemsToSections(d.items).length === 0) return "Add at least one section with lyrics.";
+      return null;
+    }
     if (!d.title.trim()) return "Add a title.";
     if (itemsToSections(d.items).length === 0) return "Add at least one section with lyrics.";
     const raw = d.numberInput.trim();
@@ -492,7 +539,7 @@ export function BulkImport({
       const n = numberOf(raw);
       if (n === null || n < 1 || n > MAX_NUMBER) return `Song number must be a whole number between 1 and ${MAX_NUMBER}.`;
     }
-    return clashFor(entry);
+    return clashFor(entry, songs, all);
   }
 
   // ── saving ──
@@ -501,23 +548,84 @@ export function BulkImport({
     const entry = entriesRef.current.find((e) => e.key === key);
     if (!entry || entry.status.kind !== "pending") return false;
 
-    const problem = problemFor(entry);
+    const songs = songNumbersRef.current;
+    const problem = problemFor(entry, songs, entriesRef.current);
     if (problem) {
       patchEntry(key, { error: problem });
       return false;
     }
 
+    const choice = choiceFor(entry, songs);
+    if (choice !== "new") return actOnMatch(entry, choice);
+
     patchEntry(key, { saving: true, error: null });
-    const typed = pastedNumberNote(entry) ? null : numberOf(entry.draft.numberInput);
+    const typed = pastedNumberNote(entry, songs) ? null : numberOf(entry.draft.numberInput);
     const { id, number, error } = await commitDraft(entry.draft, typed ?? undefined);
     if (error || id === null || number === null) {
       patchEntry(key, { saving: false, error: error ?? "Couldn't save song." });
       return false;
     }
 
-    setSongNumbers((prev) => [...prev, { id, number, title: entry.draft.title.trim() }]);
-    patchEntry(key, { saving: false, status: { kind: "saved", id, number } });
-    showToast(`Saved as No. ${number}`);
+    updateSongNumbers((prev) => [...prev, { id, number, title: entry.draft.title.trim() }]);
+    finish(entry, { kind: "saved", id, number, message: `“${entry.draft.title.trim()}” saved as No. ${pad(number)}.` }, `Saved as No. ${number}`);
+    return true;
+  }
+
+  // Skip, renumber or replace the lyrics of the catalogue song this paste matched.
+  async function actOnMatch(entry: Entry, choice: Exclude<MatchChoice, "new">): Promise<boolean> {
+    const song = matchedSong(entry, songNumbersRef.current)!;
+    const name = `“${song.title}”`;
+    const target = numberOf(entry.draft.numberInput);
+    if (choice === "skip") {
+      finish(entry, { kind: "saved", id: song.id, number: song.number, message: `${name} is No. ${pad(song.number)}; left as it is.` }, null);
+      return true;
+    }
+
+    patchEntry(entry.key, { saving: true, error: null });
+    let number = song.number;
+    let moved = "";
+    if (target !== null && target !== song.number) {
+      const { data, error } = await setSongNumber(song.id, target);
+      if (error || !data) {
+        patchEntry(entry.key, { saving: false, error: error ?? "Couldn't change the song number." });
+        return false;
+      }
+      number = data.number;
+      const swapped = data.swapped;
+      updateSongNumbers((prev) =>
+        prev.map((s) =>
+          s.id === song.id ? { ...s, number: data.number } : swapped && s.id === swapped.id ? { ...s, number: swapped.number } : s,
+        ),
+      );
+      moved = swapped ? ` “${swapped.title}” moved to No. ${pad(swapped.number)}.` : "";
+    }
+
+    if (choice === "replace") {
+      const { error } = await replaceSongLyrics(song.id, itemsToSections(entry.draft.items));
+      if (error) {
+        // A renumber that already went through stays; say so with the error.
+        const note = number !== song.number ? ` (It is now No. ${number}.)` : "";
+        patchEntry(entry.key, { saving: false, error: `${error}${note}` });
+        return false;
+      }
+    }
+
+    const message =
+      choice === "replace"
+        ? `${name} has the pasted lyrics${number !== song.number ? ` and is now No. ${pad(number)}` : ""}.${moved}`
+        : number !== song.number
+          ? `${name} is now No. ${pad(number)}.${moved}`
+          : `${name} is already No. ${pad(number)}; left as it is.`;
+    const toast = choice === "replace" ? "Lyrics replaced" : number !== song.number ? `Renumbered to No. ${number}` : null;
+    finish(entry, { kind: "saved", id: song.id, number, message }, toast);
+    return true;
+  }
+
+  function finish(entry: Entry, status: Extract<EntryStatus, { kind: "saved" }>, toast: string | null) {
+    const key = entry.key;
+    const id = status.id;
+    patchEntry(key, { saving: false, status });
+    if (toast) showToast(toast);
 
     // A single-song import is done — go read it. Otherwise move to the next draft.
     const remainingPending = entriesRef.current.filter((e) => e.key !== key && e.status.kind === "pending");
@@ -527,7 +635,6 @@ export function BulkImport({
       const nextIndex = entriesRef.current.findIndex((e) => e.key === remainingPending[0].key);
       setSelected(nextIndex);
     }
-    return true;
   }
 
   async function handleSaveAll() {
@@ -540,7 +647,8 @@ export function BulkImport({
   }
 
   const pending = entries.filter((e) => e.status.kind === "pending");
-  const needsALook = pending.filter((e) => e.draft.titleIsGuess || e.pendingRaw).length;
+  const needsALook = pending.filter((e) => (e.draft.titleIsGuess && !e.match) || e.pendingRaw || (e.match && !e.match.strong)).length;
+  const alreadyHere = pending.filter((e) => e.match && e.match.strong).length;
 
   // ───────────────── render ─────────────────
 
@@ -549,7 +657,8 @@ export function BulkImport({
       <p className="type-meta">
         Paste one or more songs. Put the title first, then optional “No. 14” and “Key: G” lines, then the lyrics:
         numbered verses (“1.”) and “አዝ” for the chorus (on its own, it repeats the chorus). Separate songs with
-        “---” or two blank lines. The editor updates as you type.
+        “---” or two blank lines. The editor updates as you type. Songs already in the catalogue are marked, so you
+        can skip them, renumber them or replace their lyrics.
       </p>
       {/* TextArea wraps itself in a div; this makes that wrapper and the textarea fill the pane. */}
       <div className="flex min-h-0 flex-1 flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
@@ -589,6 +698,7 @@ export function BulkImport({
         <div className="space-y-2">
           <p className="type-meta">
             {entries.length} {entries.length === 1 ? "song" : "songs"} found
+            {alreadyHere > 0 ? ` · ${alreadyHere} already in the catalogue` : ""}
             {needsALook > 0 ? ` · ${needsALook} need${needsALook === 1 ? "s" : ""} a look` : ""}
           </p>
           <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 tablet:mx-0 tablet:px-0" role="tablist" aria-label="Songs found">
@@ -608,7 +718,9 @@ export function BulkImport({
                 >
                   {e.status.kind === "saved" ? (
                     <Check size={14} strokeWidth={2.6} aria-hidden />
-                  ) : e.pendingRaw || (e.draft.titleIsGuess && e.status.kind === "pending") ? (
+                  ) : e.status.kind === "pending" && e.match?.strong && !e.pendingRaw ? (
+                    <Link2 size={14} strokeWidth={2.4} className="shrink-0" aria-label="Already in the catalogue" />
+                  ) : e.pendingRaw || (e.status.kind === "pending" && (e.match ? !e.match.strong : e.draft.titleIsGuess)) ? (
                     <span className="size-1.5 shrink-0 rounded-full bg-fill" aria-label="Needs a look" />
                   ) : null}
                   <span className="type-mono shrink-0">{i + 1}</span>
@@ -625,8 +737,8 @@ export function BulkImport({
       ) : current.status.kind === "saved" ? (
         <div className="space-y-3 rounded-md border border-rule bg-surface p-4">
           <p className="type-body text-ink">
-            <Check size={16} strokeWidth={2.4} className="mr-1.5 inline text-label" aria-hidden />“{current.draft.title}” saved as No.{" "}
-            {String(current.status.number).padStart(3, "0")}.
+            <Check size={16} strokeWidth={2.4} className="mr-1.5 inline text-label" aria-hidden />
+            {current.status.message}
           </p>
           <div className="flex items-center gap-5">
             <Button href={`/songs/${current.status.id}`} variant="text">
@@ -654,6 +766,10 @@ export function BulkImport({
           fieldDefs={fieldDefs}
           clash={clashFor(current)}
           pastedNote={pastedNumberNote(current)}
+          matched={matchedSong(current) ?? null}
+          songNumbers={songNumbers}
+          choice={choiceFor(current)}
+          onChoice={(choice) => patchEntry(current.key, { choice, error: null })}
           nextNumber={Math.max(0, ...songNumbers.map((s) => s.number)) + 1}
           canMergeNext={currentIndex < entries.length - 1 && entries[currentIndex + 1].status.kind === "pending"}
           onPatch={(patch) => patchDraft(current.key, patch)}
@@ -663,7 +779,9 @@ export function BulkImport({
           onDiscard={() => patchEntry(current.key, { status: { kind: "discarded" } })}
           onUsePasted={() => {
             if (!current.pendingRaw) return;
-            setEntries((prev) => prev.map((e) => (e.key === current.key ? newEntry(current.pendingRaw!, e.key, e.status) : e)));
+            setEntries((prev) =>
+              prev.map((e) => (e.key === current.key ? newEntry(current.pendingRaw!, catalogue, e.key, e.status) : e)),
+            );
           }}
           onKeepEdits={() =>
             patchEntry(current.key, { baseRaw: current.pendingRaw?.rawBlock ?? current.baseRaw, pendingRaw: null })
@@ -721,6 +839,56 @@ export function BulkImport({
 
 // ───────────────────────── one draft's editor ─────────────────────────
 
+const MATCH_REASON: Record<SongMatch["reason"], string> = {
+  "same-title-and-lyrics": "same title and lyrics",
+  "same-lyrics": "same lyrics, different title",
+  "same-title": "same title, but the lyrics differ: it may be a different song",
+  "similar-title": "similar title, but the lyrics differ: it may be a different song",
+};
+
+// What a pasted song that's already in the catalogue should do.
+function MatchPanel({
+  match,
+  song,
+  pastedNumber,
+  choice,
+  onChoice,
+}: {
+  match: SongMatch;
+  song: SongNumber;
+  pastedNumber: number | null;
+  choice: MatchChoice;
+  onChoice: (choice: MatchChoice) => void;
+}) {
+  const otherNumber = pastedNumber !== null && pastedNumber !== song.number;
+  const options: { value: MatchChoice; label: string }[] = [
+    { value: "skip", label: "Skip" },
+    { value: "renumber", label: otherNumber ? `Give it No. ${pastedNumber}` : "Give it a number" },
+    { value: "replace", label: "Replace its lyrics" },
+    { value: "new", label: "Import as new" },
+  ];
+  const explain: Record<MatchChoice, string> = {
+    skip: "Leaves the catalogue song as it is.",
+    renumber: "Moves the catalogue song to the number below. Its title, details and lyrics stay.",
+    replace: `Puts the lyrics below into the catalogue song${otherNumber ? ` and gives it No. ${pastedNumber}` : ""}. Its title and details stay.`,
+    new: "Adds this as a separate song.",
+  };
+  return (
+    <div className={`space-y-3 rounded-md border p-3 ${match.strong ? "border-rule bg-surface" : "border-label"}`} role="status">
+      <p className="type-body text-ink">
+        <Link2 size={16} strokeWidth={2.4} className="mr-1.5 inline text-label" aria-hidden />
+        Already in the catalogue as{" "}
+        <a href={`/songs/${song.id}`} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+          No. {pad(song.number)} {song.title}
+        </a>{" "}
+        <span className="text-muted-foreground">({MATCH_REASON[match.reason]})</span>
+      </p>
+      <SegmentedControl aria-label="What to do with this song" grid value={choice} onChange={onChoice} options={options} />
+      <p className="type-meta">{explain[choice]}</p>
+    </div>
+  );
+}
+
 function DraftEditor({
   entry,
   index,
@@ -730,6 +898,10 @@ function DraftEditor({
   pastedNote,
   nextNumber,
   canMergeNext,
+  matched,
+  songNumbers,
+  choice,
+  onChoice,
   onPatch,
   onSave,
   onMergeNext,
@@ -746,6 +918,11 @@ function DraftEditor({
   pastedNote: string | null;
   nextNumber: number;
   canMergeNext: boolean;
+  /** The catalogue song this paste matched, if any. */
+  matched: SongNumber | null;
+  songNumbers: SongNumber[];
+  choice: MatchChoice;
+  onChoice: (choice: MatchChoice) => void;
   onPatch: (patch: Partial<DraftState>) => void;
   onSave: () => void;
   onMergeNext: () => void;
@@ -757,6 +934,40 @@ function DraftEditor({
   const { draft, saving, error } = entry;
   const n = numberOf(draft.numberInput);
   const outOfRange = draft.numberInput.trim() !== "" && (n === null || n < 1 || n > MAX_NUMBER);
+  const onExisting = !!matched && (choice === "renumber" || choice === "replace");
+  const holder = onExisting && n !== null ? songNumbers.find((s) => s.number === n && s.id !== matched.id) : undefined;
+
+  const numberHint = outOfRange
+    ? `Enter a whole number from 1 to ${MAX_NUMBER}.`
+    : onExisting
+      ? n === null
+        ? choice === "renumber"
+          ? "Type the number to give it."
+          : `Leave blank to keep No. ${matched.number}.`
+        : n === matched.number
+          ? `It's already No. ${n}.`
+          : holder
+            ? `No. ${n} is “${holder.title}”. They swap: “${holder.title}” moves to No. ${matched.number}.`
+            : `No. ${n} is free.`
+      : clash
+        ? `${clash} Pick another number, or leave it blank.`
+        : pastedNote
+          ? pastedNote
+          : n !== null
+            ? `No. ${n} is free.`
+            : `Leave blank to use the next free number (currently No. ${nextNumber}).`;
+
+  const saveLabel = saving
+    ? "Saving…"
+    : choice === "skip"
+      ? "Leave it as it is"
+      : choice === "renumber"
+        ? "Renumber"
+        : choice === "replace"
+          ? "Replace lyrics"
+          : count === 1
+            ? "Save song"
+            : `Save song ${index + 1}`;
 
   return (
     <div className="space-y-6">
@@ -776,54 +987,68 @@ function DraftEditor({
         </div>
       )}
 
-      <div className="space-y-1.5">
-        <TextInput
-          value={draft.title}
-          onChange={(e) => onPatch({ title: e.target.value, titleIsGuess: false })}
-          aria-label="Song title"
-          label={draft.titleIsGuess ? "Title (guessed from the first line, check it)" : "Title"}
-          className="text-[19px] font-semibold"
+      {entry.match && matched && (
+        <MatchPanel match={entry.match} song={matched} pastedNumber={n} choice={choice} onChoice={onChoice} />
+      )}
+
+      {choice === "new" && (
+        <div className="space-y-1.5">
+          <TextInput
+            value={draft.title}
+            onChange={(e) => onPatch({ title: e.target.value, titleIsGuess: false })}
+            aria-label="Song title"
+            label={draft.titleIsGuess ? "Title (guessed from the first line, check it)" : "Title"}
+            className="text-[19px] font-semibold"
+          />
+        </div>
+      )}
+
+      {choice !== "skip" && (
+        <div className="space-y-2">
+          <TextInput
+            label={onExisting ? "Give it number" : "Song number"}
+            inputMode="numeric"
+            value={draft.numberInput}
+            onChange={(e) => onPatch({ numberInput: e.target.value.replace(/[^\d]/g, "").slice(0, 4), numberFromPaste: false })}
+            placeholder={onExisting ? String(matched.number) : String(nextNumber)}
+            compact
+            className="w-[140px] font-mono"
+            aria-invalid={outOfRange || (!onExisting && !!clash)}
+            aria-describedby="import-number-hint"
+          />
+          <p
+            id="import-number-hint"
+            className={`type-meta ${outOfRange || (!onExisting && clash) ? "text-danger" : holder ? "text-brand" : ""}`}
+            aria-live="polite"
+          >
+            {numberHint}
+          </p>
+        </div>
+      )}
+
+      {choice === "new" && (
+        <DetailsEditor details={draft.details} fieldDefs={fieldDefs} onChange={(details) => onPatch({ details })} />
+      )}
+
+      {(choice === "new" || choice === "replace") && (
+        <LyricsEditor
+          items={draft.items}
+          onChange={(items) => onPatch({ items })}
+          onSplitAt={choice === "new" ? onSplitAt : undefined}
         />
-      </div>
-
-      <div className="space-y-2">
-        <TextInput
-          label="Song number"
-          inputMode="numeric"
-          value={draft.numberInput}
-          onChange={(e) => onPatch({ numberInput: e.target.value.replace(/[^\d]/g, "").slice(0, 4), numberFromPaste: false })}
-          placeholder={String(nextNumber)}
-          compact
-          className="w-[140px] font-mono"
-          aria-invalid={outOfRange || !!clash}
-          aria-describedby="import-number-hint"
-        />
-        <p id="import-number-hint" className={`type-meta ${outOfRange || clash ? "text-danger" : ""}`} aria-live="polite">
-          {outOfRange
-            ? `Enter a whole number from 1 to ${MAX_NUMBER}.`
-            : clash
-              ? `${clash} Pick another number, or leave it blank.`
-              : pastedNote
-                ? pastedNote
-              : n !== null
-                ? `No. ${n} is free.`
-                : `Leave blank to use the next free number (currently No. ${nextNumber}).`}
-        </p>
-      </div>
-
-      <DetailsEditor details={draft.details} fieldDefs={fieldDefs} onChange={(details) => onPatch({ details })} />
-
-      <LyricsEditor items={draft.items} onChange={(items) => onPatch({ items })} onSplitAt={onSplitAt} />
+      )}
 
       {error && <p className="type-body text-danger">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-rule pt-4">
         <Button type="button" fullWidth={false} className="px-6" icon={Check} onClick={onSave} disabled={saving}>
-          {saving ? "Saving…" : count === 1 ? "Save song" : `Save song ${index + 1}`}
+          {saveLabel}
         </Button>
-        <Button type="button" variant="text" icon={Merge} onClick={onMergeNext} disabled={!canMergeNext}>
-          Merge with next
-        </Button>
+        {choice === "new" && (
+          <Button type="button" variant="text" icon={Merge} onClick={onMergeNext} disabled={!canMergeNext}>
+            Merge with next
+          </Button>
+        )}
         <Button type="button" variant="text" className="text-danger" onClick={onDiscard}>
           Discard
         </Button>
