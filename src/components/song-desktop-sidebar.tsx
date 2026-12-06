@@ -1,4 +1,7 @@
+"use client";
+
 import { RecordingRow } from "@/components/ui/recording-row";
+import { partLabels, setPreferredPart } from "@/lib/voice-parts";
 
 interface DetailField {
   fieldId: string;
@@ -14,9 +17,10 @@ export function SongDesktopSidebar({
   recordings,
 }: {
   fields: DetailField[];
-  recordings: { id: string; url: string; filename: string }[];
+  recordings: { id: string; url: string; filename: string; part: string }[];
 }) {
   if (fields.length === 0 && recordings.length === 0) return null;
+  const labels = partLabels(recordings.map((r) => r.part));
 
   return (
     <aside className="hidden w-[300px] shrink-0 border-l border-rule px-5 py-6 desktop:block">
@@ -35,8 +39,15 @@ export function SongDesktopSidebar({
         <div>
           <p className="type-section-label pb-2">Recordings</p>
           <div className="divide-y divide-rule">
-            {recordings.map((r) => (
-              <RecordingRow key={r.id} url={r.url} filename={r.filename} />
+            {/* In part order; playing one makes its part the one the phone player picks first. */}
+            {recordings.map((r, i) => (
+              <RecordingRow
+                key={r.id}
+                url={r.url}
+                filename={r.filename}
+                label={recordings.length > 1 || r.part !== "full" ? labels[i] : undefined}
+                onPlay={() => setPreferredPart(r.part)}
+              />
             ))}
           </div>
         </div>

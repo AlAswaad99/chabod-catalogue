@@ -121,6 +121,7 @@ export type Database = {
           filename: string;
           id: string;
           mime_type: string | null;
+          part: string;
           song_id: string;
           storage_path: string;
           uploaded_by: string | null;
@@ -130,6 +131,7 @@ export type Database = {
           filename: string;
           id?: string;
           mime_type?: string | null;
+          part?: string;
           song_id: string;
           storage_path: string;
           uploaded_by?: string | null;
@@ -139,6 +141,7 @@ export type Database = {
           filename?: string;
           id?: string;
           mime_type?: string | null;
+          part?: string;
           song_id?: string;
           storage_path?: string;
           uploaded_by?: string | null;

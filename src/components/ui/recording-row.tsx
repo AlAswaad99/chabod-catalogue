@@ -13,7 +13,18 @@ function formatTime(seconds: number): string {
 // Desktop-only (§4.10): each recording gets its own 44px play/pause square
 // and progress bar in the right column, replacing the single-track
 // DockedPlayer that phone/tablet use instead.
-export function RecordingRow({ url, filename }: { url: string; filename: string }) {
+export function RecordingRow({
+  url,
+  filename,
+  label,
+  onPlay,
+}: {
+  url: string;
+  filename: string;
+  /** Voice part, e.g. "Alto". */
+  label?: string;
+  onPlay?: () => void;
+}) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -49,7 +60,10 @@ export function RecordingRow({ url, filename }: { url: string; filename: string 
       <audio
         ref={audioRef}
         src={url}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          onPlay?.();
+        }}
         onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
@@ -64,7 +78,10 @@ export function RecordingRow({ url, filename }: { url: string; filename: string 
         {playing ? <Pause size={18} strokeWidth={2} /> : <Play size={18} strokeWidth={2} />}
       </button>
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="type-meta truncate text-ink">{filename}</p>
+        <p className="type-meta truncate text-ink">
+          {label && <span className="font-semibold">{label} · </span>}
+          {filename}
+        </p>
         <div className="flex items-center gap-2">
           <div onClick={seek} className="h-[3px] flex-1 cursor-pointer bg-rule">
             <div

@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
 import { SongDetailView, type SongNav } from "@/components/song-detail-view";
 import { positionInList, songInListHref } from "@/lib/set-lists";
+import { sortByPart } from "@/lib/voice-parts";
 import type { Song, SongAttachment } from "@/types/song";
 
 function formatMetadataValue(value: unknown): string {
@@ -53,7 +54,7 @@ export default async function SongDetailPage({
     .filter((f): f is NonNullable<typeof f> => f !== null);
 
   // One storage call for all recordings instead of one per file.
-  const attachmentRows = (attachments ?? []) as unknown as SongAttachment[];
+  const attachmentRows = sortByPart((attachments ?? []) as unknown as SongAttachment[]);
   const urlByPath = new Map<string, string>();
   if (attachmentRows.length > 0) {
     const { data: signed } = await supabase.storage
@@ -69,7 +70,7 @@ export default async function SongDetailPage({
   const signedAttachments = attachmentRows.map((a) => ({ ...a, url: urlByPath.get(a.storage_path) ?? null }));
   const playableRecordings = signedAttachments
     .filter((a): a is typeof a & { url: string } => a.url !== null)
-    .map((a) => ({ id: a.id, url: a.url, filename: a.filename }));
+    .map((a) => ({ id: a.id, url: a.url, filename: a.filename, part: a.part }));
 
   return (
     <SongDetailView

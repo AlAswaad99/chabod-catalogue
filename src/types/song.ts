@@ -43,6 +43,8 @@ export interface SongAttachment {
   storage_path: string;
   filename: string;
   mime_type: string | null;
+  /** full | soprano | alto | tenor | bass | other (src/lib/voice-parts.ts). */
+  part: string;
   uploaded_by: string | null;
   created_at: string;
 }

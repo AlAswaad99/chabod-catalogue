@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pause, Play } from "lucide-react";
+import {
+  defaultRecordingIndex,
+  partLabels,
+  readPreferredPart,
+  setPreferredPart,
+  subscribePreferredPart,
+} from "@/lib/voice-parts";
 
 export interface DockedPlayerRecording {
   id: string;
   url: string;
   filename: string;
+  /** Voice part (src/lib/voice-parts.ts). */
+  part: string;
 }
 
 function formatTime(seconds: number): string {
@@ -34,12 +43,17 @@ export function DockedPlayer({
   spanTabletRightColumn?: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const [index, setIndex] = useState(0);
+  const preferred = useSyncExternalStore(subscribePreferredPart, readPreferredPart, () => null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
+  // The member's part plays first; a chip they tap wins on this song and becomes their part.
+  const picked = pickedId ? recordings.findIndex((r) => r.id === pickedId) : -1;
+  const index = picked !== -1 ? picked : defaultRecordingIndex(recordings.map((r) => r.part), preferred);
   const current = recordings[index];
+  const labels = partLabels(recordings.map((r) => r.part));
 
   useEffect(() => {
     // Q11b: pause when the tab/app is hidden. Also pause on unmount
@@ -70,8 +84,10 @@ export function DockedPlayer({
     audioRef.current.currentTime = ratio * duration;
   }
 
-  function nextTrack() {
-    setIndex((i) => (i + 1) % recordings.length);
+  function select(i: number) {
+    if (i === index) return;
+    setPickedId(recordings[i].id);
+    setPreferredPart(recordings[i].part);
     setPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -107,14 +123,29 @@ export function DockedPlayer({
         {playing ? <Pause size={22} strokeWidth={2} /> : <Play size={22} strokeWidth={2} />}
       </button>
       <div className="flex min-w-0 flex-col justify-center gap-1.5 px-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="type-meta min-w-0 truncate text-ink">{current.filename}</p>
-          {recordings.length > 1 && (
-            <button type="button" onClick={nextTrack} className="type-mono shrink-0 text-muted-foreground">
-              {index + 1} of {recordings.length} ›
-            </button>
-          )}
-        </div>
+        {recordings.length > 1 ? (
+          <div className="-mx-1 flex gap-1 overflow-x-auto px-1" role="group" aria-label="Voice part">
+            {recordings.map((r, i) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => select(i)}
+                aria-pressed={i === index}
+                title={r.filename}
+                className={`type-badge shrink-0 rounded-sm px-2 py-0.5 ${
+                  i === index ? "bg-fill text-on-fill" : "border border-rule text-muted-foreground"
+                }`}
+              >
+                {labels[i]}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="type-meta min-w-0 truncate text-ink">
+            {current.part !== "full" && <span className="font-semibold">{labels[0]} · </span>}
+            {current.filename}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <div onClick={seek} className="h-[3px] flex-1 cursor-pointer bg-rule">
             <div

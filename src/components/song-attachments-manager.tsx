@@ -6,6 +6,7 @@ import { Trash, Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { convertToMp3 } from "@/lib/audio/convert-to-mp3";
 import { Button } from "@/components/ui/button";
+import { PART_LABELS, VOICE_PARTS, type VoicePart } from "@/lib/voice-parts";
 import type { SongAttachment } from "@/types/song";
 
 const MAX_SIZE = 25 * 1024 * 1024;
@@ -18,6 +19,37 @@ export interface AttachmentWithUrl extends SongAttachment {
 
 function sanitizeForFilename(text: string): string {
   return text.replace(/[\\/:*?"<>|]/g, "").trim();
+}
+
+const SELECT =
+  "type-meta h-9 shrink-0 rounded-md border border-input bg-card px-2 text-ink disabled:opacity-50";
+
+function PartSelect({
+  value,
+  onChange,
+  disabled,
+  label,
+}: {
+  value: string;
+  onChange: (part: VoicePart) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value as VoicePart)}
+      className={SELECT}
+    >
+      {VOICE_PARTS.map((p) => (
+        <option key={p} value={p}>
+          {PART_LABELS[p]}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function timestampLabel(): string {
@@ -46,6 +78,8 @@ export function SongAttachmentsManager({
   const [phase, setPhase] = useState<"idle" | "converting" | "uploading">("idle");
   const [error, setError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [uploadPart, setUploadPart] = useState<VoicePart>("full");
+  const [savingPartId, setSavingPartId] = useState<string | null>(null);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -64,7 +98,8 @@ export function SongAttachmentsManager({
 
       setPhase("uploading");
       const storagePath = `${songId}/${crypto.randomUUID()}.mp3`;
-      const displayFilename = `${sanitizeForFilename(songTitle)} - ${timestampLabel()}.mp3`;
+      const partSuffix = uploadPart === "full" ? "" : ` (${PART_LABELS[uploadPart]})`;
+      const displayFilename = `${sanitizeForFilename(songTitle)}${partSuffix} - ${timestampLabel()}.mp3`;
 
       const { error: uploadError } = await supabase.storage
         .from("song-audio")
@@ -83,6 +118,7 @@ export function SongAttachmentsManager({
         storage_path: storagePath,
         filename: displayFilename,
         mime_type: "audio/mpeg",
+        part: uploadPart,
         uploaded_by: user?.id ?? null,
       });
       if (insertError) {
@@ -96,6 +132,15 @@ export function SongAttachmentsManager({
     } finally {
       setPhase("idle");
     }
+  }
+
+  async function handlePartChange(attachment: AttachmentWithUrl, part: VoicePart) {
+    setSavingPartId(attachment.id);
+    setError(null);
+    const { error: updateError } = await supabase.from("song_attachments").update({ part }).eq("id", attachment.id);
+    setSavingPartId(null);
+    if (updateError) setError(updateError.message);
+    else router.refresh();
   }
 
   async function handleDelete(attachment: AttachmentWithUrl) {
@@ -122,14 +167,22 @@ export function SongAttachmentsManager({
           onChange={handleFileChange}
           className="hidden"
         />
-        <Button
-          variant="text"
-          icon={Upload}
-          disabled={phase !== "idle"}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {phase === "converting" ? "Converting…" : phase === "uploading" ? "Uploading…" : "Upload recording"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <PartSelect
+            label="Part for the next upload"
+            value={uploadPart}
+            onChange={setUploadPart}
+            disabled={phase !== "idle"}
+          />
+          <Button
+            variant="text"
+            icon={Upload}
+            disabled={phase !== "idle"}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {phase === "converting" ? "Converting…" : phase === "uploading" ? "Uploading…" : "Upload recording"}
+          </Button>
+        </div>
       </div>
 
       {error && <p className="type-meta text-danger">{error}</p>}
@@ -140,7 +193,13 @@ export function SongAttachmentsManager({
         <ul className="divide-y divide-rule border-y border-rule">
           {initialAttachments.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 py-2.5">
-              <p className="type-meta min-w-0 truncate text-ink">{a.filename}</p>
+              <p className="type-meta min-w-0 flex-1 truncate text-ink">{a.filename}</p>
+              <PartSelect
+                label={`Part of ${a.filename}`}
+                value={a.part}
+                onChange={(part) => handlePartChange(a, part)}
+                disabled={savingPartId === a.id}
+              />
               <button
                 type="button"
                 onClick={() => handleDelete(a)}
