@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Vendored ffmpeg.wasm core (scripts/copy-ffmpeg-core.js) — third-party,
     // not our code.
     "public/ffmpeg/**",
+    // Exported design prototypes, kept for reference only.
+    "design-reference/**",
   ]),
 ]);
 
