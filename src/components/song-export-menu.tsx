@@ -8,8 +8,10 @@ import {
   FileType,
   Maximize2,
   MonitorPlay,
+  Share2,
   Trash,
 } from "lucide-react";
+import { songUrl, useShareLink } from "@/components/use-share-link";
 import { DeleteSongDialog } from "@/components/delete-song-dialog";
 import {
   DropdownMenu,
@@ -45,6 +47,7 @@ function useSongExports(song: Song, details: Details) {
       title: song.title,
       lyrics: song.lyrics,
       details,
+      link: songUrl(window.location.origin, song.id),
     });
     saveBlob(
       new Blob([text], { type: "text/plain;charset=utf-8" }),
@@ -133,6 +136,7 @@ export function SongMoreMenu({
   recordingCount?: number;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const share = useShareLink();
   return (
     <>
       <DropdownMenu>
@@ -149,6 +153,10 @@ export function SongMoreMenu({
           >
             <Maximize2 aria-hidden />
             <span className="text-sm font-medium">Read fullscreen</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => share(song.title, `/songs/${song.id}`)} className="gap-3 px-2.5 py-2.5">
+            <Share2 aria-hidden />
+            <span className="text-sm font-medium">Share link</span>
           </DropdownMenuItem>
           {onStage && (
             <DropdownMenuItem onClick={onStage} className="gap-3 px-2.5 py-2.5">

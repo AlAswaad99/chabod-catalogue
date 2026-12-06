@@ -65,6 +65,17 @@ describe("lyricsToText", () => {
     const text = songToText({ number: 14, title: "ክብር ይሁን", lyrics: [v(1, "a")], details: [{ name: "Key", value: "G" }] });
     expect(text).toBe("ክብር ይሁን\nNo. 14\nKey: G\n\n1. a\n");
   });
+
+  it("writes the song's link in the header and the importer skips it", () => {
+    const link = "https://chabod-catalogue.vercel.app/songs/abc";
+    const text = songToText({ number: 14, title: "ክብር ይሁን", lyrics: [v(1, "a")], details: [{ name: "Key", value: "G" }], link });
+    expect(text).toBe(`ክብር ይሁን\nNo. 14\nKey: G\nLink: ${link}\n\n1. a\n`);
+    const [draft] = parseBulkImportText(text);
+    expect(draft.title).toBe("ክብር ይሁን");
+    expect(draft.number).toBe(14);
+    expect(draft.metadataGuesses.map((g) => g.fieldName)).toEqual(["Key"]);
+    expect(draft.lyrics).toEqual([v(1, "a")]);
+  });
 });
 
 describe("parseLyricsText", () => {

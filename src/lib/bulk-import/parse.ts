@@ -294,6 +294,8 @@ function readHeader(paragraphs: string[][]): {
       continue;
     }
     const m = line.match(LABEL_LINE)!;
+    // The export's own "Link: https://…" line is the song's address, not a detail.
+    if (m[1].trim().toLowerCase() === "link" && /^https?:\/\//.test(m[2].trim())) continue;
     labels.push({ label: m[1].trim(), value: m[2].trim() });
   }
   return { title, number, labels };

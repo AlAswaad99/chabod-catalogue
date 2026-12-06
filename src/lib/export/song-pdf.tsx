@@ -1,6 +1,6 @@
 import "server-only";
 import path from "node:path";
-import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Font, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { annotateSections } from "@/lib/lyrics";
 import type { LyricsSection, LyricsSectionType } from "@/types/song";
 
@@ -68,6 +68,7 @@ const styles = StyleSheet.create({
   detail: { flexDirection: "row", marginRight: 18, marginBottom: 2 },
   detailName: { color: MUTED, marginRight: 4 },
   detailValue: { fontWeight: 600 },
+  link: { marginTop: 10, fontSize: 9, color: LABEL, textDecoration: "none" },
   divider: { borderBottomWidth: 0.75, borderBottomColor: RULE, marginTop: 16, marginBottom: 18 },
   section: { flexDirection: "row", marginBottom: 14 },
   chorusBand: { backgroundColor: BAND, paddingVertical: 8, paddingRight: 8, marginLeft: -10, paddingLeft: 10, borderRadius: 3 },
@@ -88,6 +89,8 @@ export interface PdfSong {
   title: string;
   lyrics: LyricsSection[];
   details: { name: string; value: string }[];
+  /** The song's web address, printed under the title and clickable. */
+  link?: string;
 }
 
 function Section({ section }: { section: ReturnType<typeof annotateSections>[number] }) {
@@ -147,6 +150,11 @@ function SongDocument({ song }: { song: PdfSong }) {
               </View>
             ))}
           </View>
+        )}
+        {song.link && (
+          <Link src={song.link} style={styles.link}>
+            {song.link}
+          </Link>
         )}
         <View style={styles.divider} />
 

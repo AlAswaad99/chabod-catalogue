@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { clearOfflineData } from "@/lib/offline";
+import { safeNext } from "@/lib/safe-next";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Button } from "@/components/ui/button";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -109,7 +110,7 @@ export default function LoginPage() {
         setOtpError(error.message);
         return;
       }
-      router.push("/catalogue");
+      router.push(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/catalogue");
       router.refresh();
     } finally {
       setBusy(false);

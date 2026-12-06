@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
+import { safeNext } from "@/lib/safe-next";
 
 // /offline only shows songs already saved on the device.
 const PUBLIC_PATHS = ["/login", "/api/auth/", "/offline"];
@@ -38,16 +39,23 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((path) => pathname.startsWith(path));
 
+  // A shared link opened while signed out comes back to that page after sign-in.
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.search = "";
+    if (!pathname.startsWith("/api/") && pathname !== "/" && pathname !== "/catalogue") {
+      url.searchParams.set("next", pathname + request.nextUrl.search);
+    }
     return NextResponse.redirect(url);
   }
 
   if (user && pathname === "/login") {
     const url = request.nextUrl.clone();
+    const next = safeNext(request.nextUrl.searchParams.get("next"));
+    url.search = "";
     url.pathname = "/catalogue";
-    return NextResponse.redirect(url);
+    return NextResponse.redirect(next ? new URL(next, request.url) : url);
   }
 
   if (user && pathname.startsWith("/admin") && role !== "admin") {

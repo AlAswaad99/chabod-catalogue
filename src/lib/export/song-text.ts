@@ -6,6 +6,8 @@ export interface ExportableSong {
   lyrics: LyricsSection[];
   /** Field name and display value, e.g. { name: "Key", value: "G" }. */
   details: { name: string; value: string }[];
+  /** The song's web address; the importer skips this line. */
+  link?: string;
 }
 
 const HEADINGS: Partial<Record<LyricsSectionType, string>> = {
@@ -15,6 +17,7 @@ const HEADINGS: Partial<Record<LyricsSectionType, string>> = {
 };
 
 const CHORUS = "አዝ";
+export const LINK_LABEL = "Link";
 const RESPONSE_INDENT = "    ";
 
 // A section's text may hold an indented response after a blank line
@@ -57,7 +60,12 @@ export function lyricsToText(sections: LyricsSection[]): string {
 
 // A whole song: title, "No. N", "Label: value" details, then the lyrics.
 export function songToText(song: ExportableSong): string {
-  const header = [song.title, `No. ${song.number}`, ...song.details.map((d) => `${d.name}: ${d.value}`)];
+  const header = [
+    song.title,
+    `No. ${song.number}`,
+    ...song.details.map((d) => `${d.name}: ${d.value}`),
+    ...(song.link ? [`${LINK_LABEL}: ${song.link}`] : []),
+  ];
   const lyrics = lyricsToText(song.lyrics);
   return [header.join("\n"), ...(lyrics ? [lyrics] : [])].join("\n\n") + "\n";
 }

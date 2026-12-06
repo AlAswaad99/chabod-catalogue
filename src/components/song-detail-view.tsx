@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil, Share2 } from "lucide-react";
+import { useShareLink } from "@/components/use-share-link";
 import { StageView } from "@/components/stage-view";
 import { useFullscreen } from "@/lib/fullscreen";
 import { SongAttachmentsManager } from "@/components/song-attachments-manager";
@@ -46,6 +47,7 @@ export function SongDetailView({
 }) {
   const { fullscreen, setFullscreen } = useFullscreen();
   const [stage, setStage] = useState(false);
+  const share = useShareLink();
   const swipe = useListSwipe(stage ? null : listNav);
   const stageView = stage && (
     <StageView
@@ -117,6 +119,14 @@ export function SongDetailView({
               {/* Desktop: room for everything, labelled. */}
               <div className="hidden desktop:block">
                 <Button variant="icon" icon={Maximize2} onClick={() => setFullscreen(true)} aria-label="Read fullscreen" />
+              </div>
+              <div className="hidden desktop:block">
+                <Button
+                  variant="icon"
+                  icon={Share2}
+                  onClick={() => share(song.title, `/songs/${song.id}`)}
+                  aria-label="Share link"
+                />
               </div>
               <div className="hidden desktop:block">
                 <Button variant="icon" icon={MonitorPlay} onClick={() => setStage(true)} aria-label="Stage mode" />

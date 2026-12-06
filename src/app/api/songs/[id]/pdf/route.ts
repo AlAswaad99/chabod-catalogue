@@ -9,7 +9,7 @@ import type { Song } from "@/types/song";
 
 // GET /api/songs/:id/pdf: a printable A4 lyric sheet (admins only). Details
 // shown are the default fields, in their form order.
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getSessionUser();
   if (!user?.isAdmin) {
@@ -33,7 +33,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       return { name: def.name, value: Array.isArray(v) ? v.join(", ") : String(v) };
     });
 
-  const pdf = await renderSongPdf({ number: song.number, title: song.title, lyrics: song.lyrics, details });
+  const link = `${new URL(request.url).origin}/songs/${song.id}`;
+  const pdf = await renderSongPdf({ number: song.number, title: song.title, lyrics: song.lyrics, details, link });
   const filename = exportFileName(song, "pdf");
 
   return new NextResponse(new Uint8Array(pdf), {
