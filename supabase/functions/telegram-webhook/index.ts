@@ -33,14 +33,13 @@ async function sendMessage(chatId: number, text: string, extra: Record<string, u
 }
 
 Deno.serve(async (req) => {
-  if (TELEGRAM_WEBHOOK_SECRET) {
-    const token = req.headers.get("x-telegram-bot-api-secret-token");
-    if (token !== TELEGRAM_WEBHOOK_SECRET) {
-      return new Response(JSON.stringify({ error: "unauthorized" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+  // Fail closed: without the secret anyone could post fake updates here.
+  const token = req.headers.get("x-telegram-bot-api-secret-token");
+  if (!TELEGRAM_WEBHOOK_SECRET || token !== TELEGRAM_WEBHOOK_SECRET) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const update = await req.json();
@@ -53,6 +52,23 @@ Deno.serve(async (req) => {
   const chatId = message.chat.id as number;
 
   if (message.contact) {
+    // Only the sender's own number may be linked; a forwarded contact card
+    // would otherwise send someone else's login codes to this chat.
+    if (message.chat.type !== "private" || !message.from || message.contact.user_id !== message.from.id) {
+      await sendMessage(
+        chatId,
+        "Please use the “Share my phone number” button to link your own number.",
+        {
+          reply_markup: {
+            keyboard: [[{ text: "Share my phone number", request_contact: true }]],
+            resize_keyboard: true,
+            one_time_keyboard: true,
+          },
+        },
+      );
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
     const phone = normalizePhone(message.contact.phone_number);
 
     const { data: allowed } = await supabase

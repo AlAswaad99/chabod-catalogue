@@ -5,9 +5,9 @@
 // number (via the telegram-webhook function) and send the code there
 // through the Telegram Bot API.
 //
-// Until TELEGRAM_BOT_TOKEN is configured, or if the phone has no linked
-// Telegram chat yet, the OTP is logged to this function's console instead —
-// lets the whole login flow be exercised locally before the bot exists.
+// Until TELEGRAM_BOT_TOKEN is configured (local development), the OTP is
+// logged to this function's console instead. A number with no linked chat
+// gets an error, never a logged code.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Webhook } from "npm:standardwebhooks@1.0.0";
 
@@ -22,17 +22,17 @@ const supabase = createClient(
 Deno.serve(async (req) => {
   const rawBody = await req.text();
 
-  if (SEND_SMS_HOOK_SECRET) {
-    try {
-      const wh = new Webhook(SEND_SMS_HOOK_SECRET.replace("v1,whsec_", ""));
-      wh.verify(rawBody, Object.fromEntries(req.headers));
-    } catch (err) {
-      console.error("telegram-send-sms: signature verification failed", err);
-      return new Response(JSON.stringify({ error: "invalid signature" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
+  // Fail closed: only Supabase Auth, signing with the hook secret, may call this.
+  try {
+    if (!SEND_SMS_HOOK_SECRET) throw new Error("send_sms_hook_secret is not set");
+    const wh = new Webhook(SEND_SMS_HOOK_SECRET.replace("v1,whsec_", ""));
+    wh.verify(rawBody, Object.fromEntries(req.headers));
+  } catch (err) {
+    console.error("telegram-send-sms: signature verification failed", err);
+    return new Response(JSON.stringify({ error: "invalid signature" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const payload = JSON.parse(rawBody) as {
@@ -48,13 +48,19 @@ Deno.serve(async (req) => {
     .eq("phone_number", phone.startsWith("+") ? phone : `+${phone}`)
     .maybeSingle();
 
-  if (!TELEGRAM_BOT_TOKEN || !link) {
-    console.log(
-      `[telegram-send-sms:DEV FALLBACK] OTP for ${phone} is ${otp}` +
-        (TELEGRAM_BOT_TOKEN ? " (no linked Telegram chat yet)" : " (TELEGRAM_BOT_TOKEN not set)"),
-    );
+  if (!TELEGRAM_BOT_TOKEN) {
+    console.log(`[telegram-send-sms:DEV FALLBACK] OTP for ${phone} is ${otp} (TELEGRAM_BOT_TOKEN not set)`);
     return new Response(JSON.stringify({}), {
       status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  if (!link) {
+    // Never log the code itself outside local development.
+    console.error(`telegram-send-sms: no linked Telegram chat for ${phone}`);
+    return new Response(JSON.stringify({ error: "no linked Telegram chat for this number" }), {
+      status: 400,
       headers: { "Content-Type": "application/json" },
     });
   }
