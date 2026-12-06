@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil, Share2 } from "lucide-react";
@@ -234,7 +234,7 @@ function ListNavBar({ list, prev, next }: { list: NonNullable<SongNav["list"]>; 
 // Swipe (horizontal only, so scrolling isn't hijacked) or ←/→ to the previous/next song.
 function useSongSwipe(nav: SongNav | null) {
   const router = useRouter();
-  const [start, setStart] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
   const prev = nav?.prev?.href;
   const next = nav?.next?.href;
 
@@ -258,13 +258,16 @@ function useSongSwipe(nav: SongNav | null) {
 
   if (!prev && !next) return {};
   return {
-    onTouchStart: (e: React.TouchEvent) => setStart({ x: e.touches[0].clientX, y: e.touches[0].clientY }),
+    onTouchStart: (e: React.TouchEvent) => {
+      start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    },
     onTouchEnd: (e: React.TouchEvent) => {
-      if (!start) return;
-      const dx = e.changedTouches[0].clientX - start.x;
-      const dy = e.changedTouches[0].clientY - start.y;
-      setStart(null);
-      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
+      const from = start.current;
+      start.current = null;
+      if (!from) return;
+      const dx = e.changedTouches[0].clientX - from.x;
+      const dy = e.changedTouches[0].clientY - from.y;
+      if (Math.abs(dx) < 70 || Math.abs(dx) <= Math.abs(dy) * 2) return;
       const target = dx < 0 ? next : prev;
       if (target) router.push(target);
     },
