@@ -15,6 +15,10 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { TopBar } from "@/components/ui/top-bar";
 import { StickyFooterAction } from "@/components/ui/sticky-footer-action";
 import { LyricsEditor, itemsFromSections, itemsToSections } from "@/components/lyrics-editor";
+import { LyricsTextEditor } from "@/components/lyrics-text-editor";
+import { lyricsToText } from "@/lib/export/song-text";
+import { parseLyricsText } from "@/lib/bulk-import/parse";
+import { lyricsTextLosses } from "@/lib/bulk-import/lyrics-text";
 import { defaultFieldsInOrder, isEmptyValue } from "@/lib/fields";
 import { DefaultFieldToggle } from "@/components/default-field-toggle";
 import type { LyricsItem } from "@/components/lyrics-editor";
@@ -56,6 +60,9 @@ export function SongForm({
   const [title, setTitle] = useState(initialSong?.title ?? "");
   const [numberInput, setNumberInput] = useState(initialSong ? String(initialSong.number) : "");
   const [items, setItems] = useState<LyricsItem[]>(() => itemsFromSections(initialSong?.lyrics ?? []));
+  const [lyricsMode, setLyricsMode] = useState<"sections" | "text">("sections");
+  const [lyricsText, setLyricsText] = useState("");
+  const [textLosses, setTextLosses] = useState<string[]>([]);
   const [metadata, setMetadata] = useState<SongMetadata>(initialSong?.metadata ?? {});
   const [assignedFieldIds, setAssignedFieldIds] = useState<string[]>(() =>
     Object.keys(initialSong?.metadata ?? {}),
@@ -164,6 +171,25 @@ export function SongForm({
     }
     setFieldDefs((prev) => (prev.some((f) => f.id === data.id) ? prev : [...prev, data]));
     assignField(data.id);
+  }
+
+  // Switching to text writes the sections out; nothing is replaced until the
+  // text is edited, so looking at the text and switching back loses nothing.
+  function switchLyricsMode(next: "sections" | "text") {
+    if (next === lyricsMode) return;
+    if (next === "text") {
+      const sections = itemsToSections(items);
+      setLyricsText(lyricsToText(sections));
+      setTextLosses(lyricsTextLosses(sections));
+    }
+    setLyricsMode(next);
+  }
+
+  function handleLyricsTextChange(next: string) {
+    markDirty();
+    setLyricsText(next);
+    setTextLosses([]);
+    setItems(itemsFromSections(parseLyricsText(next)));
   }
 
   function handleCloseClick() {
@@ -484,13 +510,35 @@ export function SongForm({
           )}
         </section>
 
-        <LyricsEditor
-          items={items}
-          onChange={(next) => {
-            markDirty();
-            setItems(next);
-          }}
-        />
+        <div className="space-y-4">
+          <div className="max-w-[260px]">
+            <SegmentedControl
+              aria-label="Edit lyrics as"
+              value={lyricsMode}
+              onChange={switchLyricsMode}
+              options={[
+                { value: "sections", label: "Sections" },
+                { value: "text", label: "Text" },
+              ]}
+            />
+          </div>
+          {lyricsMode === "sections" ? (
+            <LyricsEditor
+              items={items}
+              onChange={(next) => {
+                markDirty();
+                setItems(next);
+              }}
+            />
+          ) : (
+            <LyricsTextEditor
+              text={lyricsText}
+              sections={itemsToSections(items)}
+              losses={textLosses}
+              onChange={handleLyricsTextChange}
+            />
+          )}
+        </div>
 
         {error && <p className="type-body text-danger">{error}</p>}
 

@@ -400,6 +400,13 @@ function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft
   };
 }
 
+// One song's lyrics only (Edit song's text mode): no title, header or song
+// splitting, so a short first verse or a "Label: value"-like line stays lyrics.
+export function parseLyricsText(raw: string): LyricsSection[] {
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  return chorusFromUnnumbered(parseLyrics(paragraphsOf(lines)));
+}
+
 export function parseBulkImportText(raw: string, knownFields: KnownField[] = []): ParsedSongDraft[] {
   return splitIntoRawDrafts(raw).map((rawDraft) => ({
     id: crypto.randomUUID(),

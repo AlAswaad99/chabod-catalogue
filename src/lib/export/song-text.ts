@@ -1,4 +1,3 @@
-import { annotateSections } from "@/lib/lyrics";
 import type { LyricsSection, LyricsSectionType } from "@/types/song";
 
 export interface ExportableSong {
@@ -26,17 +25,19 @@ function body(text: string): string {
   return [main, ...responses.map((r) => r.split("\n").map((l) => RESPONSE_INDENT + l).join("\n"))].join("\n\n");
 }
 
-// The plain layout the importer reads back (src/lib/bulk-import/parse.ts):
-// title, "No. N", "Label: value" details, then the sections — numbered verses,
-// "አዝ" + text for a chorus, a bare "አዝ" where the chorus is sung again, and
-// Intro/Bridge/Outro headings.
-export function songToText(song: ExportableSong): string {
-  const header = [song.title, `No. ${song.number}`, ...song.details.map((d) => `${d.name}: ${d.value}`)];
-  const blocks: string[] = [header.join("\n")];
+// The lyrics in the plain layout the importer reads back
+// (src/lib/bulk-import/parse.ts): numbered verses, "አዝ" + text for a chorus,
+// a bare "አዝ" where the latest chorus is sung again, and Intro/Bridge/Outro
+// headings. The importer reads a bare "አዝ" as the latest chorus, so an
+// earlier, different chorus sung again is written out in full.
+export function lyricsToText(sections: LyricsSection[]): string {
+  const blocks: string[] = [];
+  let lastChorus: string | null = null;
 
-  for (const section of annotateSections(song.lyrics)) {
+  for (const section of sections) {
     if (section.type === "chorus") {
-      blocks.push(section.isRepeat ? CHORUS : `${CHORUS}\n${body(section.text)}`);
+      blocks.push(section.text === lastChorus ? CHORUS : `${CHORUS}\n${body(section.text)}`);
+      lastChorus = section.text;
       continue;
     }
 
@@ -51,7 +52,14 @@ export function songToText(song: ExportableSong): string {
     blocks.push(verseNo ? `${verseNo}. ${text}` : text);
   }
 
-  return blocks.join("\n\n") + "\n";
+  return blocks.join("\n\n");
+}
+
+// A whole song: title, "No. N", "Label: value" details, then the lyrics.
+export function songToText(song: ExportableSong): string {
+  const header = [song.title, `No. ${song.number}`, ...song.details.map((d) => `${d.name}: ${d.value}`)];
+  const lyrics = lyricsToText(song.lyrics);
+  return [header.join("\n"), ...(lyrics ? [lyrics] : [])].join("\n\n") + "\n";
 }
 
 export function songsToText(songs: ExportableSong[]): string {
