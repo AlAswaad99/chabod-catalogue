@@ -261,6 +261,10 @@ export type Database = {
         Args: { p_song_id: string; p_new_number: number };
         Returns: Json;
       };
+      shift_song_numbers: {
+        Args: { p_from: number; p_to: number; p_delta: number };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;

@@ -3,7 +3,7 @@
 import { clearOfflineData } from "@/lib/offline";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { Loader2, LogOut, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
+import { ListOrdered, Loader2, LogOut, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Wordmark } from "./wordmark";
 import { Button } from "./button";
@@ -13,6 +13,7 @@ import { useTheme } from "@/lib/theme";
 const TOOLS = [
   { href: "/admin/slides", icon: Presentation, name: "Slides" },
   { href: "/admin/import", icon: Upload, name: "Import" },
+  { href: "/admin/renumber", icon: ListOrdered, name: "Renumber" },
   { href: "/admin/members", icon: Users, name: "Members" },
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields" },
 ];

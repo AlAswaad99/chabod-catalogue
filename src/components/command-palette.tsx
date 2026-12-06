@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
+import { ListOrdered, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -18,6 +18,7 @@ const ADMIN_ACTIONS = [
   { href: "/admin/songs/new", icon: Plus, name: "Add song" },
   { href: "/admin/slides", icon: Presentation, name: "Slides" },
   { href: "/admin/import", icon: Upload, name: "Import lyrics" },
+  { href: "/admin/renumber", icon: ListOrdered, name: "Renumber songs" },
   { href: "/admin/members", icon: Users, name: "Members" },
   { href: "/admin/metadata-fields", icon: Tag, name: "Metadata fields" },
 ];

@@ -148,6 +148,21 @@ export async function setSongNumber(
   return { data: data as unknown as SetSongNumberResult, error: null };
 }
 
+// Moves every song numbered from..to by delta, in one transaction (migration
+// 20261207000000). The database refuses, naming the song, if a target number
+// is held by a song outside the range.
+export async function shiftSongNumbers(
+  from: number,
+  to: number,
+  delta: number,
+): Promise<{ data: { moved: number } | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("shift_song_numbers", { p_from: from, p_to: to, p_delta: delta });
+  if (error) return { data: null, error: error.message };
+  revalidatePath("/", "layout");
+  return { data: data as unknown as { moved: number }, error: null };
+}
+
 // Deletes a song and its recordings (the attachment rows cascade; the audio
 // files in storage are removed here). Saved slide decks keep their own copy
 // of the song, so they are unaffected. The number stays free.
