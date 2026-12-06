@@ -1,4 +1,5 @@
 import { foldForSearch } from "./geez";
+import { isLatinQuery, looseMatch } from "./translit";
 import type { LyricsSection, MetadataFieldDefinition, Song, SongMetadata } from "@/types/song";
 
 // The catalogue list ships only what search and the row need — lyrics are
@@ -14,7 +15,8 @@ export interface SearchableSong {
 
 // Result tiers, in display order (redesign decisions.md Q4 / §4.2): title
 // or number matches first, then lyrics, then field values. Substring
-// matching that ignores case and Ge'ez letter variants (see ./geez.ts).
+// matching that ignores case and Ge'ez letter variants (see ./geez.ts); a
+// query in Latin letters also matches Ge'ez text by sound (see ./translit.ts).
 export type SearchTier = 0 | 1 | 2;
 
 export interface Snippet {
@@ -45,18 +47,30 @@ function formatFieldValue(value: string | number | string[]): string {
   return Array.isArray(value) ? value.join(", ") : String(value);
 }
 
-function findLyricsSnippet(sections: Pick<LyricsSection, "text">[], query: string): Snippet | null {
-  for (const section of sections) {
-    for (const line of section.text.split("\n")) {
-      const idx = indexOfCi(line, query);
-      if (idx === -1) continue;
-      const start = Math.max(0, idx - SNIPPET_CHARS_BEFORE);
-      const end = Math.min(line.length, idx + query.length + SNIPPET_CHARS_AFTER);
-      return {
-        before: line.slice(start, idx),
-        hit: line.slice(idx, idx + query.length),
-        after: line.slice(idx + query.length, end),
-      };
+type Range = { start: number; end: number };
+
+// Exact (folded) match first; a Latin query falls back to matching by sound.
+function findIn(text: string, query: string, latin: boolean): Range | null {
+  const idx = indexOfCi(text, query);
+  if (idx !== -1) return { start: idx, end: idx + query.length };
+  return latin ? looseMatch(text, query) : null;
+}
+
+function findLyricsSnippet(sections: Pick<LyricsSection, "text">[], query: string, latin: boolean): Snippet | null {
+  // Exact matches anywhere win over sound matches, so one pass for each.
+  for (const pass of latin ? [false, true] : [false]) {
+    for (const section of sections) {
+      for (const line of section.text.split("\n")) {
+        const m = findIn(line, query, pass);
+        if (!m) continue;
+        const start = Math.max(0, m.start - SNIPPET_CHARS_BEFORE);
+        const end = Math.min(line.length, m.end + SNIPPET_CHARS_AFTER);
+        return {
+          before: line.slice(start, m.start),
+          hit: line.slice(m.start, m.end),
+          after: line.slice(m.end, end),
+        };
+      }
     }
   }
   return null;
@@ -104,12 +118,13 @@ export function searchSongs(
   }
 
   const queryAsNumber = /^\d+$/.test(query) ? parseInt(query, 10) : null;
+  const latin = isLatinQuery(query);
   const results: SearchMatch[] = [];
 
   for (const song of songs) {
-    const titleIdx = indexOfCi(song.title, query);
-    if (titleIdx !== -1) {
-      results.push({ song, tier: 0, titleMatch: { start: titleIdx, end: titleIdx + query.length } });
+    const titleMatch = findIn(song.title, query, latin);
+    if (titleMatch) {
+      results.push({ song, tier: 0, titleMatch });
       continue;
     }
 
@@ -118,7 +133,7 @@ export function searchSongs(
       continue;
     }
 
-    const snippet = findLyricsSnippet(song.lyrics, query);
+    const snippet = findLyricsSnippet(song.lyrics, query, latin);
     if (snippet) {
       results.push({ song, tier: 1, matchBadge: "Lyrics", snippet });
       continue;

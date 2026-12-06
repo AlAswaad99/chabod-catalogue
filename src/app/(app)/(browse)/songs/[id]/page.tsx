@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
-import { SongDetailView, type ListNav } from "@/components/song-detail-view";
+import { SongDetailView, type SongNav } from "@/components/song-detail-view";
 import { positionInList, songInListHref } from "@/lib/set-lists";
 import type { Song, SongAttachment } from "@/types/song";
 
@@ -30,6 +30,7 @@ export default async function SongDetailPage({
     supabase.from("song_attachments").select("*").eq("song_id", id).order("created_at"),
     listId ? loadListNav(supabase, listId, id, i) : Promise.resolve(null),
   ]);
+  const nav = listNav ?? (songRow ? await loadCatalogueNav(supabase, songRow.number) : null);
   const isAdmin = user?.isAdmin ?? false;
 
   if (error || !songRow) {
@@ -77,7 +78,7 @@ export default async function SongDetailPage({
       isAdmin={isAdmin}
       playableRecordings={playableRecordings}
       signedAttachments={signedAttachments}
-      listNav={listNav}
+      nav={nav}
     />
   );
 }
@@ -88,7 +89,7 @@ async function loadListNav(
   listId: string,
   songId: string,
   i: string | undefined,
-): Promise<ListNav | null> {
+): Promise<SongNav | null> {
   const { data: list } = await supabase.from("set_lists").select("id, title, song_ids").eq("id", listId).maybeSingle();
   if (!list) return null;
   const hint = i !== undefined && /^\d+$/.test(i) ? Number(i) : null;
@@ -96,10 +97,27 @@ async function loadListNav(
   if (!pos) return null;
   const ids = [pos.prev?.id, pos.next?.id].filter((x): x is string => !!x);
   const { data: rows } = ids.length
-    ? await supabase.from("songs").select("id, title").in("id", ids)
-    : { data: [] as { id: string; title: string }[] };
-  const titleOf = new Map((rows ?? []).map((r) => [r.id, r.title]));
-  const link = (p: { id: string; index: number } | null) =>
-    p ? { href: songInListHref(list.id, p.id, p.index), title: titleOf.get(p.id) ?? "" } : null;
-  return { listId: list.id, title: list.title, index: pos.index, count: pos.count, prev: link(pos.prev), next: link(pos.next) };
+    ? await supabase.from("songs").select("id, number, title").in("id", ids)
+    : { data: [] as { id: string; number: number; title: string }[] };
+  const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+  const link = (p: { id: string; index: number } | null) => {
+    const s = p && byId.get(p.id);
+    return p && s ? { href: songInListHref(list.id, p.id, p.index), number: s.number, title: s.title } : null;
+  };
+  return {
+    list: { id: list.id, title: list.title, index: pos.index, count: pos.count },
+    prev: link(pos.prev),
+    next: link(pos.next),
+  };
+}
+
+// The songs either side in catalogue number order.
+async function loadCatalogueNav(supabase: Awaited<ReturnType<typeof createClient>>, number: number): Promise<SongNav> {
+  const [{ data: before }, { data: after }] = await Promise.all([
+    supabase.from("songs").select("id, number, title").lt("number", number).order("number", { ascending: false }).limit(1),
+    supabase.from("songs").select("id, number, title").gt("number", number).order("number").limit(1),
+  ]);
+  const link = (s: { id: string; number: number; title: string } | undefined) =>
+    s ? { href: `/songs/${s.id}`, number: s.number, title: s.title } : null;
+  return { list: null, prev: link(before?.[0]), next: link(after?.[0]) };
 }

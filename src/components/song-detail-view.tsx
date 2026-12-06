@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil, Share2 } from "lucide-react";
 import { useShareLink } from "@/components/use-share-link";
+import { SongPager } from "@/components/ui/song-pager";
 import { StageView } from "@/components/stage-view";
 import { useFullscreen } from "@/lib/fullscreen";
 import { SongAttachmentsManager } from "@/components/song-attachments-manager";
@@ -21,13 +22,17 @@ import type { DockedPlayerRecording } from "@/components/ui/docked-player";
 import type { AttachmentWithUrl } from "@/components/song-attachments-manager";
 import type { Song } from "@/types/song";
 
-export interface ListNav {
-  listId: string;
+export interface NavSong {
+  href: string;
+  number: number;
   title: string;
-  index: number;
-  count: number;
-  prev: { href: string; title: string } | null;
-  next: { href: string; title: string } | null;
+}
+
+/** Previous/next song: through the set list it was opened from, else in catalogue order. */
+export interface SongNav {
+  list: { id: string; title: string; index: number; count: number } | null;
+  prev: NavSong | null;
+  next: NavSong | null;
 }
 
 export function SongDetailView({
@@ -36,19 +41,20 @@ export function SongDetailView({
   isAdmin,
   playableRecordings,
   signedAttachments,
-  listNav = null,
+  nav = null,
 }: {
   song: Song;
   metaFields: MetaGridField[];
   isAdmin: boolean;
   playableRecordings: DockedPlayerRecording[];
   signedAttachments: AttachmentWithUrl[];
-  listNav?: ListNav | null;
+  nav?: SongNav | null;
 }) {
   const { fullscreen, setFullscreen } = useFullscreen();
   const [stage, setStage] = useState(false);
   const share = useShareLink();
-  const swipe = useListSwipe(stage ? null : listNav);
+  const swipe = useSongSwipe(stage ? null : nav);
+  const pager = <SongPager prev={nav?.prev ?? null} next={nav?.next ?? null} label={nav?.list ? "Set list" : undefined} />;
   const stageView = stage && (
     <StageView
       songs={[{ id: song.id, number: song.number, title: song.title, lyrics: song.lyrics }]}
@@ -63,7 +69,7 @@ export function SongDetailView({
   // reachable without bringing back everything else.
   if (fullscreen) {
     return (
-      <div>
+      <div {...swipe}>
         <div className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-rule bg-ground px-4 py-2">
           <p className="type-topbar-title min-w-0 flex-1 truncate text-ink">{song.title}</p>
           <div className="flex shrink-0 items-center gap-2">
@@ -79,6 +85,7 @@ export function SongDetailView({
 
         <div className={`pt-[52px] ${playableRecordings.length > 0 ? "pb-[72px]" : ""}`}>
           <SongLyrics sections={song.lyrics} />
+          {pager}
         </div>
 
         <DockedPlayer recordings={playableRecordings} />
@@ -95,7 +102,7 @@ export function SongDetailView({
         className={`tablet:min-w-0 tablet:flex-1 ${playableRecordings.length > 0 ? "pb-[72px] desktop:pb-0" : ""}`}
       >
         <TopBar
-          backHref={listNav ? `/sets/${listNav.listId}` : "/catalogue"}
+          backHref={nav?.list ? `/sets/${nav.list.id}` : "/catalogue"}
           noBorder
           right={
             <div className="flex items-center gap-1.5 desktop:gap-2">
@@ -153,7 +160,7 @@ export function SongDetailView({
           }
         />
 
-        {listNav && <ListNavBar nav={listNav} />}
+        {nav?.list && <ListNavBar list={nav.list} prev={nav.prev} next={nav.next} />}
 
         <div className="desktop:flex">
           <div className="min-w-0 flex-1 desktop:max-w-[600px] desktop:px-14">
@@ -169,6 +176,7 @@ export function SongDetailView({
             )}
 
             <SongLyrics sections={song.lyrics} />
+            {pager}
           </div>
 
           <SongDesktopSidebar fields={metaFields} recordings={playableRecordings} />
@@ -190,12 +198,12 @@ export function SongDetailView({
   );
 }
 
-function ListNavBar({ nav }: { nav: ListNav }) {
+function ListNavBar({ list, prev, next }: { list: NonNullable<SongNav["list"]>; prev: NavSong | null; next: NavSong | null }) {
   const step = "flex size-11 shrink-0 items-center justify-center text-ink aria-disabled:pointer-events-none aria-disabled:opacity-30";
   return (
     <nav aria-label="Set list" className="mx-5 mb-3 flex items-center gap-1 rounded-md border border-rule bg-surface desktop:mx-14 desktop:max-w-[600px]">
-      {nav.prev ? (
-        <Link href={nav.prev.href} className={step} aria-label={`Previous: ${nav.prev.title}`}>
+      {prev ? (
+        <Link href={prev.href} className={step} aria-label={`Previous: ${prev.title}`}>
           <ChevronLeft size={22} />
         </Link>
       ) : (
@@ -203,15 +211,15 @@ function ListNavBar({ nav }: { nav: ListNav }) {
           <ChevronLeft size={22} />
         </span>
       )}
-      <Link href={`/sets/${nav.listId}`} className="min-w-0 flex-1 truncate text-center">
-        <span className="type-meta text-ink">{nav.title}</span>
+      <Link href={`/sets/${list.id}`} className="min-w-0 flex-1 truncate text-center">
+        <span className="type-meta text-ink">{list.title}</span>
         <span className="type-meta text-muted-foreground">
           {" "}
-          · {nav.index + 1} of {nav.count}
+          · {list.index + 1} of {list.count}
         </span>
       </Link>
-      {nav.next ? (
-        <Link href={nav.next.href} className={step} aria-label={`Next: ${nav.next.title}`}>
+      {next ? (
+        <Link href={next.href} className={step} aria-label={`Next: ${next.title}`}>
           <ChevronRight size={22} />
         </Link>
       ) : (
@@ -223,12 +231,17 @@ function ListNavBar({ nav }: { nav: ListNav }) {
   );
 }
 
-// Swipe or arrow keys to the previous/next song when reading through a set list.
-function useListSwipe(nav: ListNav | null) {
+// Swipe (horizontal only, so scrolling isn't hijacked) or ←/→ to the previous/next song.
+function useSongSwipe(nav: SongNav | null) {
   const router = useRouter();
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const prev = nav?.prev?.href;
   const next = nav?.next?.href;
+
+  useEffect(() => {
+    if (prev) router.prefetch(prev);
+    if (next) router.prefetch(next);
+  }, [prev, next, router]);
 
   useEffect(() => {
     if (!prev && !next) return;

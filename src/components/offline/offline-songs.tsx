@@ -10,6 +10,7 @@ import { ReadingSizeControl } from "@/components/reading-size-control";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Button } from "@/components/ui/button";
+import { SongPager, type PagerSong } from "@/components/ui/song-pager";
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener("online", cb);
@@ -71,6 +72,11 @@ export function OfflineSongs() {
   const setLists = data?.setLists ?? [];
   const setList = listId ? setLists.find((l) => l.id === listId) : undefined;
   const songById = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
+  // Neighbours: in set-list order when the song was opened from one, else by number.
+  const order = useMemo(
+    () => (setList ? setList.songIds.filter((id) => songById.has(id)) : [...songs].sort((a, b) => a.number - b.number).map((s) => s.id)),
+    [setList, songs, songById],
+  );
 
   function open(id: string | null, list: string | null = null) {
     setSongId(id);
@@ -80,6 +86,13 @@ export function OfflineSongs() {
     if (list) q.set("list", list);
     window.history.pushState(null, "", q.size ? `/offline?${q}` : "/offline");
     window.scrollTo(0, 0);
+  }
+
+  function neighbour(step: 1 | -1): PagerSong | null {
+    const at = song ? order.indexOf(song.id) : -1;
+    if (at === -1) return null;
+    const s = songById.get(order[at + step]);
+    return s ? { number: s.number, title: s.title, onSelect: () => open(s.id, setList?.id ?? null) } : null;
   }
 
   const banner = (
@@ -138,6 +151,7 @@ export function OfflineSongs() {
           )}
         </div>
         <SongLyrics sections={song.lyrics} />
+        <SongPager prev={neighbour(-1)} next={neighbour(1)} label={setList ? "Set list" : undefined} />
       </div>
     );
   }
