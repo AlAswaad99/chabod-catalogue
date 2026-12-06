@@ -18,6 +18,7 @@ import {
   setListMessage,
   songMessages,
 } from "../_shared/telegram.ts";
+import { isLatinQuery, looseMatch } from "../_shared/translit.ts";
 
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("telegram_webhook_secret") ?? "";
 
@@ -40,7 +41,7 @@ const SHARE_KEYBOARD = {
 const HELP = [
   "<b>What I can do</b>",
   "/song 22 — the lyrics of song No. 22",
-  "/song words — find a song by its title or lyrics",
+  "/song words — find a song by its title or lyrics, in Ge'ez or Latin letters (kabod yihonal)",
   "/set — the next set list",
   "/stop — stop set-list announcements",
   "/start — turn them back on",
@@ -77,11 +78,23 @@ async function findSong(chatId: number, query: string) {
 
   const { data } = await supabase.from("songs").select("id, number, title, lyrics").order("number").limit(2000);
   const songs = (data ?? []) as SongRow[];
+  // Title, then lyrics; each tried as typed, then (for Latin letters) by sound: "kabod" finds ካቦድ.
   const needle = foldForSearch(q);
-  const byTitle = songs.filter((s) => foldForSearch(s.title).includes(needle));
-  const matches = byTitle.length
-    ? byTitle
-    : songs.filter((s) => (s.lyrics ?? []).some((l) => foldForSearch(l.text ?? "").includes(needle)));
+  const latin = isLatinQuery(q);
+  const inText = (text: string, loose: boolean) =>
+    loose ? looseMatch(text, q) !== null : foldForSearch(text).includes(needle);
+  const passes = latin ? [false, true] : [false];
+  let matches: SongRow[] = [];
+  for (const loose of passes) {
+    matches = songs.filter((s) => inText(s.title, loose));
+    if (matches.length) break;
+  }
+  if (!matches.length) {
+    for (const loose of passes) {
+      matches = songs.filter((s) => (s.lyrics ?? []).some((l) => inText(l.text ?? "", loose)));
+      if (matches.length) break;
+    }
+  }
 
   if (matches.length === 0) {
     await sendMessage(chatId, `No song matches “${escapeHtml(q)}”.`);
