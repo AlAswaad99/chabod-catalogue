@@ -4,7 +4,7 @@ import { clearOfflineData } from "@/lib/offline";
 import { useEffect, useRef } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ListMusic, ListOrdered, Loader2, LogOut, Presentation, Tag, Upload, Users } from "lucide-react";
+import { ListMusic, Loader2, LogOut, Presentation, Tag, Upload, Users } from "lucide-react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "./drawer";
 import { SegmentedControl } from "./segmented-control";
 import { useTheme } from "@/lib/theme";
@@ -19,7 +19,6 @@ const TOOLS = [
   { href: "/admin/slides", icon: Presentation, name: "Slides", subline: "Build a service deck" },
   { href: "/admin/sets", icon: ListMusic, name: "Set lists", subline: "Share the order with the choir" },
   { href: "/admin/import", icon: Upload, name: "Import", subline: "Paste lyrics in bulk" },
-  { href: "/admin/renumber", icon: ListOrdered, name: "Renumber", subline: "Make room · close gaps" },
   { href: "/admin/members", icon: Users, name: "Members", subline: "Phone access · roles" },
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields", subline: "Metadata cleanup" },
 ];
