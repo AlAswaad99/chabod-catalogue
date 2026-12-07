@@ -8,6 +8,7 @@ import { createOrGetMetadataField, addOptionToField } from "@/lib/actions/metada
 import { replaceSongLyrics, saveSong, setSongNumber } from "@/lib/actions/songs";
 import { defaultChoice, findMatch, type CatalogueSong, type MatchChoice, type SongMatch } from "@/lib/bulk-import/match";
 import { useToast } from "@/components/ui/toast";
+import { ImportTemplate } from "@/components/import-template";
 import { TopBar } from "@/components/ui/top-bar";
 import { TextArea, TextInput, Select } from "@/components/ui/text-input";
 import { Button } from "@/components/ui/button";
@@ -655,11 +656,14 @@ export function BulkImport({
   const pasteNode = (
     <div className="flex h-full flex-col gap-3">
       <p className="type-meta">
-        Paste one or more songs. Put the title first, then optional “No. 14” and “Key: G” lines, then the lyrics:
-        numbered verses (“1.”) and “አዝ” for the chorus (on its own, it repeats the chorus). Separate songs with
-        “---” or two blank lines. The editor updates as you type. Songs already in the catalogue are marked, so you
-        can skip them, renumber them or replace their lyrics.
+        Paste one or more songs laid out like the template. The editor updates as you type. Songs already in the
+        catalogue are marked, so you can skip them, renumber them or replace their lyrics.
       </p>
+      <ImportTemplate
+        nextNumber={catalogue.reduce((max, s) => Math.max(max, s.number), 0) + 1}
+        hasText={rawText.trim() !== ""}
+        onUse={(template) => handleRawChange(rawText.trim() ? `${rawText.trimEnd()}\n\n---\n\n${template}` : template)}
+      />
       {/* TextArea wraps itself in a div; this makes that wrapper and the textarea fill the pane. */}
       <div className="flex min-h-0 flex-1 flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
         <TextArea
