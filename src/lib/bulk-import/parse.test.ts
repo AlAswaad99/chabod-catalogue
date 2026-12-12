@@ -45,6 +45,20 @@ describe("import fixtures", () => {
     ]);
   });
 
+  it("reads songs 26–29 copied straight from a Telegram chat", () => {
+    const songs = parseBulkImportText(fixture("songs-26-29-telegram.txt"));
+    expect(songs.map((s) => [s.number, s.title, shape(s.lyrics)])).toEqual([
+      [26, "ልቤ መልካም ነገር", "cvrcvrcvrc"],
+      [27, "ሚሳንህ የለም", "vcvcvcvcv"],
+      [28, "አንተ አግዚአብሔር ነህ", "vcrvcrvcrvr"],
+      [29, "እንዳመሰግንህ", "vcvcvcvc"],
+    ]);
+    expect(songs.every((s) => !s.titleIsGuess && !s.rawBlock.includes("Choir Member"))).toBe(true);
+    expect(songs[0].lyrics[1].text).toBe(
+      "እድል አገኘች ልታወራህ ምላሴ\nቀን መጣላት ልትሰጥ ውዳሴ\nሃዘን ለቅሶ ተረሳና ዛሬ\nታዜማለች ለስምህ ዝማሬ\n\nየደስታ ጊዜን ለሰጠሃት\nበልቧ ዝማሬን ለሞላሃት\nከፍ ያለ ምስጋና ታኑርልህ\nበፊትህ ለክብረህ ትስገድልህ",
+    );
+  });
+
   it("never guesses a title when the header gives one", () => {
     const all = [...parseBulkImportText(fixture("songs-1-20.txt")), ...parseBulkImportText(fixture("songs-23-25.txt"))];
     expect(all.every((s) => !s.titleIsGuess)).toBe(true);

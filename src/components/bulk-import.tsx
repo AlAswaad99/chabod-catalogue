@@ -656,7 +656,7 @@ export function BulkImport({
   const pasteNode = (
     <div className="flex h-full flex-col gap-3">
       <p className="type-meta">
-        Paste one or more songs laid out like the template. The editor updates as you type. Songs already in the
+        Paste one or more songs laid out like the template, or copied straight from a Telegram chat. The editor updates as you type. Songs already in the
         catalogue are marked, so you can skip them, renumber them or replace their lyrics.
       </p>
       <ImportTemplate

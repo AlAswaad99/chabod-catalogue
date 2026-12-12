@@ -45,6 +45,9 @@ export interface KnownField {
 //    more blank lines.
 //
 // 2. The older 🎤-tag layout ("🎤Key, G" lines above a song), still accepted.
+//
+// A copy of Telegram messages also works: each "[date time] Name:" starts a
+// new song, and "26. Title" alone above verses numbered from 1 is the header.
 
 // Maps a recognized label to one of our metadata fields when no existing
 // field matches it by name.
@@ -68,6 +71,9 @@ const HEADINGS: Record<string, LyricsSectionType> = {
 const NUMBER_LINE = /^no\.?\s*(\d{1,4})$/i;
 const LABEL_LINE = /^([^:：]{1,40}?)\s*[:：]\s*(.+)$/;
 const SEPARATOR_LINE = /^-{3,}$/;
+// "[12/10/2026 10:40 PM] Name: " at the start of each message in a Telegram copy.
+const TELEGRAM_HEADER = /^\[\d{1,2}[./-]\d{1,2}[./-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?\]\s+[^:\n]{1,64}:\s*/i;
+const NUMBERED_TITLE = /^(\d{1,4})[.)]\s*(\S.*)$/;
 
 interface RawDraft {
   contentLines: string[];
@@ -97,7 +103,16 @@ function splitIntoRawDrafts(raw: string): RawDraft[] {
     currentTags = [];
   }
 
-  for (const line of lines) {
+  for (let line of lines) {
+    // Each Telegram message is a new song; the rest of its first line is content.
+    const telegram = line.match(TELEGRAM_HEADER);
+    if (telegram) {
+      flush();
+      mode = "content";
+      blankRun = 0;
+      line = line.slice(telegram[0].length);
+      if (line.trim() === "") continue;
+    }
     const trimmed = line.trim();
 
     if (SEPARATOR_LINE.test(trimmed)) {
@@ -301,10 +316,22 @@ function readHeader(paragraphs: string[][]): {
   return { title, number, labels };
 }
 
+const indentOf = (l: string) => l.match(/^\s*/)![0].length;
+
+// A paragraph that ends in lines indented well past the lines above them
+// carries an indented response with no blank line before it: split it off.
+function splitIndentedTail(para: string[]): string[][] {
+  for (let k = 2; k < para.length; k++) {
+    const headIndent = Math.min(...para.slice(1, k).map(indentOf));
+    if (para.slice(k).every((l) => indentOf(l) >= headIndent + 4)) return [para.slice(0, k), para.slice(k)];
+  }
+  return [para];
+}
+
 function parseLyrics(paragraphs: string[][]): LyricsSection[] {
   const lyrics: LyricsSection[] = [];
 
-  for (const para of paragraphs) {
+  for (const para of paragraphs.flatMap(splitIndentedTail)) {
     // An all-indented paragraph continues the section above (an indented response).
     if (lyrics.length > 0 && para.every((l) => /^\s+\S/.test(l))) {
       const prev = lyrics[lyrics.length - 1];
@@ -349,10 +376,14 @@ function parseLyrics(paragraphs: string[][]): LyricsSection[] {
 // unmarked. When a song has numbered verses, its unnumbered verse paragraphs
 // are taken to be the chorus (shown as such in the import editor, where the
 // type can still be changed).
+// An unmarked paragraph that repeats a marked chorus word for word is that chorus.
 function chorusFromUnnumbered(lyrics: LyricsSection[]): LyricsSection[] {
   const isNumbered = (s: LyricsSection) => s.type === "verse" && /^verse\s+\d+$/i.test(s.label ?? "");
-  const hasChorus = lyrics.some((s) => s.type === "chorus");
-  if (hasChorus || !lyrics.some(isNumbered)) return lyrics;
+  const choruses = new Set(lyrics.filter((s) => s.type === "chorus").map((s) => s.text));
+  if (choruses.size > 0) {
+    return lyrics.map((s) => (s.type === "verse" && !s.label && choruses.has(s.text) ? { ...s, type: "chorus" as const, label: "Chorus" } : s));
+  }
+  if (!lyrics.some(isNumbered)) return lyrics;
   return lyrics.map((s) => (s.type === "verse" && !s.label ? { ...s, type: "chorus" as const, label: "Chorus" } : s));
 }
 
@@ -379,8 +410,15 @@ function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft
   }
 
   let loneTitle: string | null = null;
+  let loneNumber: number | null = null;
+  const numberedTitle = paragraphs[0]?.length === 1 ? paragraphs[0][0].trim().match(NUMBERED_TITLE) : null;
   if (!header && paragraphs.length > 1 && paragraphs[0].length === 1 && isTitleLine(paragraphs[0][0])) {
     loneTitle = paragraphs[0][0].trim();
+    paragraphs = paragraphs.slice(1);
+  } else if (!header && numberedTitle && paragraphs.slice(1).some((p) => parseVerseNumber(p[0].trim())?.number === "1")) {
+    // "26. ልቤ መልካም ነገር" on its own above verses that start again at 1 is the song's number and title.
+    loneNumber = parseInt(numberedTitle[1], 10);
+    loneTitle = numberedTitle[2].trim();
     paragraphs = paragraphs.slice(1);
   }
 
@@ -395,7 +433,7 @@ function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft
   return {
     title: title ?? (fallbackTitle.slice(0, 60) || "Untitled song"),
     titleIsGuess: title === null,
-    number: header?.number ?? null,
+    number: header?.number ?? loneNumber,
     lyrics,
     metadataGuesses,
     rawBlock: [...raw.tagLines, ...raw.contentLines].join("\n"),
