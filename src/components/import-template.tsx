@@ -18,7 +18,7 @@ export function ImportTemplate({
   onUse: (template: string) => void;
 }) {
   const { showToast } = useToast();
-  const [open, setOpen] = useState(!hasText);
+  const [open, setOpen] = useState(false);
   const lines = importTemplateLines(nextNumber);
   const text = importTemplateText(nextNumber);
 
