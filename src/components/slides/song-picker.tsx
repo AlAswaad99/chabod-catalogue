@@ -14,12 +14,18 @@ export function SongPicker({
   songs,
   inDeck,
   addedLabel = "In deck",
+  title = "Add songs",
+  confirmLabel = (count) => `Add ${count} ${count === 1 ? "song" : "songs"} in this order`,
+  emptyLabel = "Select songs to add",
   onCancel,
   onAdd,
 }: {
   songs: EditorSong[];
   inDeck: Set<string>;
   addedLabel?: string;
+  title?: string;
+  confirmLabel?: (count: number) => string;
+  emptyLabel?: string;
   onCancel: () => void;
   onAdd: (songs: EditorSong[]) => void;
 }) {
@@ -41,7 +47,7 @@ export function SongPicker({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar title="Add songs" onClose={onCancel} />
+      <TopBar title={title} onClose={onCancel} />
       <div className="px-5 py-3">
         <SearchBar value={search} onChange={setSearch} placeholder="Search title or number…" autoFocus />
       </div>
@@ -77,7 +83,7 @@ export function SongPicker({
           disabled={checked.length === 0}
           onClick={() => onAdd(checked.map((id) => songs.find((s) => s.id === id)!).filter(Boolean))}
         >
-          {checked.length === 0 ? "Select songs to add" : `Add ${checked.length} ${checked.length === 1 ? "song" : "songs"} in this order`}
+          {checked.length === 0 ? emptyLabel : confirmLabel(checked.length)}
         </Button>
       </StickyFooterAction>
     </div>

@@ -41,7 +41,7 @@ export function DeleteSongDialog({
     }
     onOpenChange(false);
     showToast(`Deleted ${label}`);
-    router.push(song.collection === "worship" ? "/catalogue?tab=worship" : "/catalogue");
+    router.push(song.collection === "worship" ? "/worship/songs" : "/catalogue");
     router.refresh();
   }
 

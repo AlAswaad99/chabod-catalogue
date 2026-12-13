@@ -17,7 +17,7 @@ export default async function NewSongPage({ searchParams }: { searchParams: Prom
   return (
     <SongForm
       initialFieldDefs={fieldDefs}
-      closeHref={initialCollection === "worship" ? "/catalogue?tab=worship" : "/catalogue"}
+      closeHref={initialCollection === "worship" ? "/worship/songs" : "/catalogue"}
       songNumbers={(numberRows ?? []) as { id: string; collection: SongCollection; number: number; title: string }[]}
       initialCollection={initialCollection}
       isAdmin

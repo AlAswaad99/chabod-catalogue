@@ -43,7 +43,7 @@ const HELP = [
   "<b>What I can do</b>",
   "/song 22 — the lyrics of song No. 22",
   "/song W3 — the lyrics of worship song W3",
-  "/song words — find a song by its title or lyrics, in Ge'ez or Latin letters (kabod yihonal)",
+  "/song words — find a choir song by its title or lyrics, in Ge'ez or Latin letters (kabod yihonal)",
   "/set — the next set list",
   "/worship — the next worship session: tap a song for its lyrics",
   "/stop — stop set-list announcements",
@@ -63,7 +63,15 @@ interface SongRow {
 }
 
 async function sendSong(chatId: number, song: SongRow) {
-  for (const text of songMessages(song)) await sendMessage(chatId, text);
+  // The service key skips the database rules, so only shared sessions here.
+  const { data: sessions } = await supabase
+    .from("set_lists")
+    .select("id, title, service_date")
+    .eq("kind", "worship")
+    .eq("shared", true)
+    .contains("linked_song_ids", [song.id])
+    .order("service_date", { ascending: false });
+  for (const text of songMessages(song, sessions ?? [])) await sendMessage(chatId, text);
 }
 
 async function findSong(chatId: number, query: string) {
@@ -86,11 +94,11 @@ async function findSong(chatId: number, query: string) {
     return;
   }
 
-  // Choir songs first, then worship.
+  // Words search the choir's songs only; worship songs are found through /worship.
   const { data } = await supabase
     .from("songs")
     .select("id, collection, number, title, lyrics")
-    .order("collection")
+    .eq("collection", "choir")
     .order("number")
     .limit(2000);
   const songs = (data ?? []) as SongRow[];
@@ -118,11 +126,7 @@ async function findSong(chatId: number, query: string) {
     await sendSong(chatId, matches[0]);
   } else {
     const shown = matches.slice(0, 12);
-    const lines = shown.map((s) =>
-      s.collection === "worship"
-        ? `/song_w${s.number} · ${escapeHtml(s.title)} (worship)`
-        : `/song_${s.number} · ${escapeHtml(s.title)}`,
-    );
+    const lines = shown.map((s) => `/song_${s.number} · ${escapeHtml(s.title)}`);
     const more = matches.length > shown.length ? `\n…and ${matches.length - shown.length} more. Add a word to narrow it down.` : "";
     await sendMessage(chatId, `${matches.length} songs match. Tap one:\n\n${lines.join("\n")}${more}`);
   }

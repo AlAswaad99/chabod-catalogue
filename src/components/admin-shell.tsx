@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useFullscreen } from "@/lib/fullscreen";
 import { BottomNav } from "./ui/bottom-nav";
@@ -22,9 +22,10 @@ export function AdminShell({
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const { fullscreen } = useFullscreen();
-  const onWorshipTab = useSearchParams().get("tab") === "worship";
   const addHref =
-    role === "leader" ? "/worship/songs/new" : `/admin/songs/new${onWorshipTab ? "?collection=worship" : ""}`;
+    role === "leader"
+      ? "/worship/songs/new"
+      : `/admin/songs/new${pathname.startsWith("/worship/songs") ? "?collection=worship" : ""}`;
 
   // Tablet split-view (§4.10): on the catalogue/song-detail routes, the
   // 380px list column is the only thing BottomNav sits under — everywhere

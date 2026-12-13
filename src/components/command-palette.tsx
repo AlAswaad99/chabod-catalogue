@@ -21,6 +21,7 @@ const ADMIN_ACTIONS = [
   { href: "/admin/slides", icon: Presentation, name: "Slides" },
   { href: "/admin/sets", icon: ListMusic, name: "Set lists" },
   { href: "/worship/sessions/new", icon: Plus, name: "New worship session" },
+  { href: "/worship/songs", icon: Music, name: "Worship songs" },
   { href: "/admin/import", icon: Upload, name: "Import lyrics" },
   { href: "/admin/renumber", icon: ListOrdered, name: "Renumber songs" },
   { href: "/admin/members", icon: Users, name: "Members" },
@@ -28,6 +29,7 @@ const ADMIN_ACTIONS = [
 ];
 
 const LEADER_ACTIONS = [
+  { href: "/worship/songs", icon: Music, name: "Worship songs" },
   { href: "/worship/songs/new", icon: Plus, name: "Add worship song" },
   { href: "/worship/import", icon: Upload, name: "Import worship songs" },
   { href: "/worship/sessions/new", icon: Plus, name: "New worship session" },

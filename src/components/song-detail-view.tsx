@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil, Share2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListMusic, Maximize2, Minimize2, MonitorPlay, Pencil, Share2 } from "lucide-react";
 import { useShareLink } from "@/components/use-share-link";
 import { songNumberText } from "@/lib/song-label";
+import { formatServiceDate } from "@/lib/set-lists";
 import { SongPager } from "@/components/ui/song-pager";
 import { StageView } from "@/components/stage-view";
 import { useFullscreen } from "@/lib/fullscreen";
@@ -47,6 +48,7 @@ export function SongDetailView({
   playableRecordings,
   signedAttachments,
   nav = null,
+  sessions = [],
 }: {
   song: Song;
   metaFields: MetaGridField[];
@@ -57,6 +59,8 @@ export function SongDetailView({
   playableRecordings: DockedPlayerRecording[];
   signedAttachments: AttachmentWithUrl[];
   nav?: SongNav | null;
+  /** Worship sessions this song links to. */
+  sessions?: { id: string; title: string; service_date: string | null; shared: boolean }[];
 }) {
   const { fullscreen, setFullscreen } = useFullscreen();
   const [stage, setStage] = useState(false);
@@ -102,7 +106,7 @@ export function SongDetailView({
     );
   }
 
-  const listHref = song.collection === "worship" ? "/catalogue?tab=worship" : "/catalogue";
+  const listHref = song.collection !== "worship" ? "/catalogue" : canEdit ? "/worship/songs" : "/sets?kind=worship";
   const editHref = song.collection === "worship" ? `/worship/songs/${song.id}/edit` : `/admin/songs/${song.id}/edit`;
 
   // The tablet split-view's list column is rendered by the (browse) layout
@@ -180,6 +184,22 @@ export function SongDetailView({
               <p className="type-mono text-muted-foreground">{songNumberText(song.collection, song.number)}</p>
               <h1 className="type-song-title text-ink">{song.title}</h1>
               {nav?.list?.detail && <p className="type-body text-brand">{nav.list.detail}</p>}
+              {sessions.length > 0 && (
+                <ul className="pt-1">
+                  {sessions.map((s) => (
+                    <li key={s.id}>
+                      <Link href={`/sets/${s.id}`} className="flex min-h-11 items-center gap-2 text-brand">
+                        <ListMusic size={18} className="shrink-0" aria-hidden />
+                        <span className="type-body min-w-0 truncate font-semibold">{s.title}</span>
+                        <span className="type-meta shrink-0">
+                          {formatServiceDate(s.service_date)}
+                          {s.shared ? "" : " · not shared"}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             {metaFields.length > 0 && (

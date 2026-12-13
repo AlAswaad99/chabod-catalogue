@@ -11,9 +11,7 @@ import { SearchBar } from "@/components/ui/search-bar";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Button } from "@/components/ui/button";
 import { SongPager, type PagerSong } from "@/components/ui/song-pager";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { songLabel, songNumberText } from "@/lib/song-label";
-import type { SongCollection } from "@/types/song";
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener("online", cb);
@@ -38,7 +36,6 @@ export function OfflineSongs() {
   const [songId, setSongId] = useState<string | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<SongCollection>("choir");
 
   useEffect(() => {
     let alive = true;
@@ -63,30 +60,26 @@ export function OfflineSongs() {
   }, []);
 
   const songs = useMemo(() => data?.songs ?? [], [data]);
-  const hasWorship = useMemo(() => songs.some((s) => s.collection === "worship"), [songs]);
-  const tabSongs = useMemo(() => songs.filter((s) => (s.collection ?? "choir") === tab), [songs, tab]);
+  // Worship songs are saved for their sessions, not listed on their own.
+  const choirSongs = useMemo(() => songs.filter((s) => (s.collection ?? "choir") === "choir"), [songs]);
   const results = useMemo(
     () =>
       searchSongs(
-        tabSongs.map((s) => ({ ...s, metadata: {} })),
+        choirSongs.map((s) => ({ ...s, metadata: {} })),
         [],
         query,
       ),
-    [tabSongs, query],
+    [choirSongs, query],
   );
   const song = songId ? songs.find((s) => s.id === songId) : undefined;
   const setLists = data?.setLists ?? [];
   const setList = listId ? setLists.find((l) => l.id === listId) : undefined;
   const songById = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
   // Neighbours: in set-list order when the song was opened from one, else by
-  // number within the song's collection.
-  const collection = song?.collection ?? "choir";
+  // number among the choir's songs.
   const order = setList
     ? setList.songIds.filter((id) => songById.has(id))
-    : songs
-        .filter((s) => (s.collection ?? "choir") === collection)
-        .sort((a, b) => a.number - b.number)
-        .map((s) => s.id);
+    : [...choirSongs].sort((a, b) => a.number - b.number).map((s) => s.id);
 
   function open(id: string | null, list: string | null = null) {
     setSongId(id);
@@ -163,6 +156,15 @@ export function OfflineSongs() {
           <p className="type-mono text-muted-foreground">{songNumberText(song.collection, song.number)}</p>
           <h1 className="type-song-title text-ink">{song.title}</h1>
           {sessionLine && <p className="type-body text-brand">{sessionLine}</p>}
+          {setLists
+            .filter((l) => l.linkedSongIds?.includes(song.id))
+            .map((l) => (
+              <button key={l.id} type="button" onClick={() => open(null, l.id)} className="flex min-h-11 items-center gap-2 text-brand">
+                <ListMusic size={18} className="shrink-0" aria-hidden />
+                <span className="type-body font-semibold">{l.title}</span>
+                <span className="type-meta">{formatServiceDate(l.serviceDate)}</span>
+              </button>
+            ))}
           {song.details.length > 0 && (
             <p className="type-meta pt-1">{song.details.map((d) => `${d.name}: ${d.value}`).join(" · ")}</p>
           )}
@@ -214,22 +216,9 @@ export function OfflineSongs() {
       {banner}
       <header className="flex h-14 items-center justify-between px-4">
         <Wordmark size={22} />
-        <span className="type-meta">{songs.length} saved songs</span>
+        <span className="type-meta">{choirSongs.length} saved songs</span>
       </header>
       <div className="sticky top-0 z-10 bg-ground px-4 pb-3">
-        {hasWorship && (
-          <div className="pb-2">
-            <SegmentedControl
-              aria-label="Collection"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "choir", label: "Choir" },
-                { value: "worship", label: "Worship" },
-              ]}
-            />
-          </div>
-        )}
         <SearchBar value={query} onChange={setQuery} placeholder="Search title or lyrics…" />
       </div>
       {setLists.length > 0 && query.trim() === "" && (

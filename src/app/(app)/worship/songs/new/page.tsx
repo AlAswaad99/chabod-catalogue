@@ -12,7 +12,7 @@ export default async function NewWorshipSongPage() {
   return (
     <SongForm
       initialFieldDefs={fieldDefs}
-      closeHref="/catalogue?tab=worship"
+      closeHref="/worship/songs"
       songNumbers={(numberRows ?? []).map((r) => ({ ...r, collection: "worship" as const }))}
       initialCollection="worship"
     />

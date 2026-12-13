@@ -98,17 +98,21 @@ interface SessionRef {
   service_date: string | null;
 }
 
-// A song as one or more HTML messages, split between sections to stay under the limit.
-export function songMessages(song: {
-  id: string;
-  collection?: Collection;
-  number: number;
-  title: string;
-  lyrics: Section[];
-}): string[] {
+// A song as one or more HTML messages, split between sections to stay under
+// the limit. `sessions` are the worship sessions the song links to.
+export function songMessages(
+  song: { id: string; collection?: Collection; number: number; title: string; lyrics: Section[] },
+  sessions: SessionRef[] = [],
+): string[] {
   const number = song.collection === "worship" ? songLabel("worship", song.number) : `No. ${songLabel("choir", song.number)}`;
   const header = `<b>${number} · ${escapeHtml(song.title)}</b>`;
-  const footer = link(`/songs/${song.id}`, "Open in the catalogue");
+  const footer = [
+    link(`/songs/${song.id}`, "Open in the catalogue"),
+    ...sessions.map((s) => {
+      const date = formatServiceDate(s.service_date);
+      return `<b>Worship session:</b> ${link(`/sets/${s.id}`, s.title)}${date ? ` · <i>${date}</i>` : ""}`;
+    }),
+  ].join("\n");
   const blocks: string[] = [];
   let verse = 0;
   for (const s of song.lyrics ?? []) {

@@ -26,6 +26,8 @@ export interface OfflineSetList {
   title: string;
   serviceDate: string | null;
   songIds: string[];
+  /** Choir songs that link to this session. */
+  linkedSongIds?: string[];
 }
 
 export interface OfflinePayload {

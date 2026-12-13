@@ -74,6 +74,8 @@ export interface SaveSetListInput {
   /** Ignored for a list made from a slide deck: the deck sets its songs. */
   songIds: string[];
   shared: boolean;
+  /** Worship sessions only: choir songs that link to it. Omit to leave as is. */
+  linkedSongIds?: string[];
 }
 
 export async function saveSetList(
@@ -85,6 +87,7 @@ export async function saveSetList(
     title: input.title.trim() || (input.kind === "worship" ? "Worship" : "Set list"),
     service_date: input.serviceDate || null,
     shared: input.shared,
+    ...(input.kind === "worship" && input.linkedSongIds ? { linked_song_ids: [...new Set(input.linkedSongIds)] } : {}),
   };
 
   let id = input.id;

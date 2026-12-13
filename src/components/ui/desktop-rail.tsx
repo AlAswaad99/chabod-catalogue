@@ -3,7 +3,7 @@
 import { clearOfflineData } from "@/lib/offline";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ListMusic, ListOrdered, Loader2, LogOut, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
+import { ListMusic, ListOrdered, Loader2, LogOut, Mic, Music, Plus, Presentation, Tag, Upload, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Wordmark } from "./wordmark";
 import { Button } from "./button";
@@ -14,6 +14,7 @@ const TOOLS = [
   { href: "/admin/slides", icon: Presentation, name: "Slides" },
   { href: "/admin/sets", icon: ListMusic, name: "Set lists" },
   { href: "/admin/import", icon: Upload, name: "Import" },
+  { href: "/worship/songs", icon: Mic, name: "Worship songs" },
   { href: "/admin/renumber", icon: ListOrdered, name: "Renumber" },
   { href: "/admin/members", icon: Users, name: "Members" },
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields" },
@@ -21,6 +22,7 @@ const TOOLS = [
 
 const LEADER_TOOLS = [
   { href: "/sets?kind=worship", icon: ListMusic, name: "Sessions" },
+  { href: "/worship/songs", icon: Mic, name: "Worship songs" },
   { href: "/worship/import", icon: Upload, name: "Import" },
 ];
 

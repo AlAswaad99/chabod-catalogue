@@ -408,7 +408,7 @@ export function BulkImport({
   const [collection, setCollection] = useState<SongCollection>(initialCollection);
   const fieldDefs = fieldsFor(allFieldDefs, collection);
   const ctx: ImportContext = { catalogue, collection, isAdmin, fieldDefs };
-  const catalogueHref = collection === "worship" ? "/catalogue?tab=worship" : "/catalogue";
+  const catalogueHref = collection === "worship" ? "/worship/songs" : "/catalogue";
   // Every song's number and title, kept current as songs are added or renumbered here.
   const [songNumbers, setSongNumbers] = useState<SongNumber[]>(() =>
     catalogue.map((s) => ({ id: s.id, collection: s.collection ?? "choir", number: s.number, title: s.title })),
@@ -928,7 +928,7 @@ export function BulkImport({
           </Button>
         ) : (
           <Button variant="secondary" onClick={() => router.push(catalogueHref)}>
-            Done · back to catalogue
+            {collection === "worship" ? "Done · back to worship songs" : "Done · back to catalogue"}
           </Button>
         )}
       </StickyFooterAction>

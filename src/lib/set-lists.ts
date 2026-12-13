@@ -12,6 +12,8 @@ export interface SetListRow {
   /** One per song, aligned with song_ids; read it with alignedExtras. */
   song_extras: unknown;
   created_by: string | null;
+  /** Choir songs whose pages point to this worship session. */
+  linked_song_ids: string[];
   title: string;
   service_date: string | null;
   song_ids: string[];
@@ -22,7 +24,7 @@ export interface SetListRow {
 }
 
 export const SET_LIST_COLUMNS =
-  "id, kind, title, service_date, song_ids, song_extras, deck_id, shared, announced_at, created_by, updated_at";
+  "id, kind, title, service_date, song_ids, song_extras, linked_song_ids, deck_id, shared, announced_at, created_by, updated_at";
 
 /** Local yyyy-mm-dd, so "today" matches the choir's calendar day, not UTC. */
 export function localIsoDate(d = new Date()): string {

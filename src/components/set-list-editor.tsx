@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Check, Eye, Plus, Presentation, Trash, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Eye, Link2, Plus, Presentation, Trash, X } from "lucide-react";
 import { deleteSetList, makeSlidesForSetList, saveSetList } from "@/lib/actions/set-lists";
 import { alignedExtras, localIsoDate, type SetListKind, type SetListRow, type SongExtra } from "@/lib/set-lists";
 import { songLabel } from "@/lib/song-label";
@@ -47,7 +47,8 @@ export function SetListEditor({
     const ids = setList?.song_ids ?? [];
     return alignedExtras(setList?.song_extras, ids.length).map((extra, i) => ({ ...extra, uid: makeId(), songId: ids[i] }));
   });
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<null | "songs" | "links">(null);
+  const [linked, setLinked] = useState<string[]>(setList?.linked_song_ids ?? []);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<null | "save" | "slides" | "delete">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -89,6 +90,7 @@ export function SetListEditor({
       serviceDate: date,
       songIds,
       extras: entries.map(({ key, note }) => ({ key, note })),
+      linkedSongIds: linked,
       shared,
     });
     if (err || !data) {
@@ -138,17 +140,34 @@ export function SetListEditor({
     router.push(listsHref);
   }
 
+  if (picking === "links") {
+    return (
+      <SongPicker
+        songs={catalogue.filter((s) => (s.collection ?? "choir") === "choir" && !linked.includes(s.id))}
+        inDeck={new Set()}
+        title="Link from choir songs"
+        emptyLabel="Select choir songs"
+        confirmLabel={(n) => `Link ${n} ${n === 1 ? "song" : "songs"}`}
+        onCancel={() => setPicking(null)}
+        onAdd={(picked) => {
+          touch(setLinked)([...linked, ...picked.map((s) => s.id)]);
+          setPicking(null);
+        }}
+      />
+    );
+  }
+
   if (picking) {
     return (
       <SongPicker
         songs={catalogue}
         inDeck={new Set(songIds)}
         addedLabel="Added"
-        onCancel={() => setPicking(false)}
+        onCancel={() => setPicking(null)}
         onAdd={(picked) => {
           const added = picked.map((s) => ({ uid: makeId(), songId: s.id, key: worship ? (s.key ?? "") : "", note: "" }));
           touch(setEntries)([...entries, ...added]);
-          setPicking(false);
+          setPicking(null);
         }}
       />
     );
@@ -250,11 +269,39 @@ export function SetListEditor({
               Open the slides
             </Button>
           ) : (
-            <Button variant="secondary" icon={Plus} onClick={() => setPicking(true)}>
+            <Button variant="secondary" icon={Plus} onClick={() => setPicking("songs")}>
               Add songs
             </Button>
           )}
         </section>
+
+        {worship && (
+          <section className="space-y-3">
+            <p className="type-section-label">Linked choir songs · {linked.length}</p>
+            <p className="type-meta">Optional. Each of these songs&apos; pages gets a link to this session.</p>
+            <ul className="divide-y divide-rule rounded-md border border-rule empty:hidden">
+              {linked.map((songId) => {
+                const song = byId.get(songId);
+                return (
+                  <li key={songId} className="flex items-center gap-2 px-3 py-1">
+                    <span className="type-mono shrink-0 text-brand">{song ? songLabel(song.collection, song.number) : "—"}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink">{song?.title ?? "Deleted song"}</span>
+                    <Button
+                      variant="icon"
+                      icon={X}
+                      className="size-9"
+                      aria-label={`Unlink ${song?.title ?? "this song"}`}
+                      onClick={() => touch(setLinked)(linked.filter((id) => id !== songId))}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+            <Button variant="secondary" icon={Link2} onClick={() => setPicking("links")}>
+              Link a choir song
+            </Button>
+          </section>
+        )}
 
         <section className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule pt-4">
           {!fromDeck && (

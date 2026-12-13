@@ -52,7 +52,7 @@ export default async function SetListsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <TopBar title="Set lists" backHref={kind === "worship" ? "/catalogue?tab=worship" : "/catalogue"} right={action || undefined} />
+      <TopBar title="Set lists" backHref="/catalogue" right={action || undefined} />
       <div className="space-y-8 px-5 py-5 desktop:mx-auto desktop:max-w-[720px]">
         <SetListKindTabs kind={kind} path="/sets" />
         {upcoming.length === 0 && past.length === 0 && (

@@ -14,9 +14,8 @@ import {
 } from "@/lib/search/filters";
 import { FilterChips } from "@/components/ui/filter-chips";
 import type { SearchableSong } from "@/lib/search/rank";
-import type { MemberRole, MetadataFieldDefinition, SongCollection } from "@/types/song";
+import type { MemberRole, MetadataFieldDefinition } from "@/types/song";
 import { fieldsFor } from "@/lib/fields";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { CatalogueHeader } from "@/components/catalogue-header";
 import { CommandPalette } from "@/components/command-palette";
 import { SearchBar } from "@/components/ui/search-bar";
@@ -28,7 +27,7 @@ import { SongRow } from "@/components/ui/song-row";
 // selected. Search runs here, in the browser, over the list the layout already
 // loaded — the URL's ?q= and filters are kept in sync with replaceState (no navigation).
 export function CatalogueList({
-  songs: allSongs,
+  songs,
   fieldDefs: allFieldDefs,
   role,
   loadError,
@@ -45,25 +44,10 @@ export function CatalogueList({
   const activeQuery = deferredQuery.trim();
 
   const selectedSongId = pathname.startsWith("/songs/") ? pathname.split("/")[2] : undefined;
-  const selected = allSongs.find((s) => s.id === selectedSongId);
-  // The open song decides the tab; with none open, ?tab= does.
-  const [tab, setTab] = useState<SongCollection>(
-    () => selected?.collection ?? (searchParams.get("tab") === "worship" ? "worship" : "choir"),
-  );
-  const songs = useMemo(() => allSongs.filter((s) => (s.collection ?? "choir") === tab), [allSongs, tab]);
-  const fieldDefs = useMemo(() => fieldsFor(allFieldDefs, tab), [allFieldDefs, tab]);
+  const fieldDefs = useMemo(() => fieldsFor(allFieldDefs, "choir"), [allFieldDefs]);
   const filterOptions = useMemo(() => buildFilterOptions(songs, fieldDefs), [songs, fieldDefs]);
   const [filters, setFilters] = useState<ActiveFilters>(() => readFilters(searchParams, filterOptions));
   const filtering = hasFilters(filters);
-
-  const [seenSongId, setSeenSongId] = useState(selectedSongId);
-  if (seenSongId !== selectedSongId) {
-    setSeenSongId(selectedSongId);
-    if (selected?.collection && selected.collection !== tab) {
-      setTab(selected.collection);
-      setFilters({});
-    }
-  }
 
   const results = useMemo(() => {
     const matches = searchSongs(songs, fieldDefs, activeQuery);
@@ -83,16 +67,6 @@ export function CatalogueList({
     replaceUrl(params);
   }
 
-  // Filters don't carry across: each tab has its own values.
-  function handleTabChange(next: SongCollection) {
-    const params = writeFilters(new URLSearchParams(window.location.search), filterOptions, {});
-    if (next === "worship") params.set("tab", next);
-    else params.delete("tab");
-    setTab(next);
-    setFilters({});
-    replaceUrl(params);
-  }
-
   function handleFiltersChange(next: ActiveFilters) {
     setFilters(next);
     replaceUrl(writeFilters(new URLSearchParams(window.location.search), filterOptions, next));
@@ -100,21 +74,10 @@ export function CatalogueList({
 
   return (
     <div className="flex min-h-dvh flex-col tablet:min-h-0 tablet:flex-1">
-      <CommandPalette songs={allSongs} role={role} />
+      <CommandPalette songs={songs} role={role} />
       <CatalogueHeader hasShell={role === "admin" || role === "leader"} songCount={songs.length} />
 
       <div className="sticky top-0 z-10 bg-ground px-4 pb-3">
-        <div className="pb-2">
-          <SegmentedControl
-            aria-label="Collection"
-            value={tab}
-            onChange={handleTabChange}
-            options={[
-              { value: "choir", label: "Choir" },
-              { value: "worship", label: "Worship" },
-            ]}
-          />
-        </div>
         <SearchBar value={query} onChange={handleQueryChange} placeholder="Search title, lyrics, or metadata…" />
         <FilterChips options={filterOptions} active={filters} onChange={handleFiltersChange} />
       </div>
@@ -154,7 +117,7 @@ export function CatalogueList({
               <p className="type-meta">Try one word from a line, a key like &ldquo;D♭&rdquo;, or a song number.</p>
             </>
           ) : (
-            <p className="type-list-title text-ink">{tab === "worship" ? "No worship songs yet." : "No songs yet."}</p>
+            <p className="type-list-title text-ink">No songs yet.</p>
           )}
         </div>
       ) : (

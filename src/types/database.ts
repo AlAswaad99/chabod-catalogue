@@ -162,6 +162,7 @@ export type Database = {
       set_lists: {
         Row: {
           kind: string;
+          linked_song_ids: string[];
           song_extras: Json;
           announced_at: string | null;
           created_at: string;
@@ -176,6 +177,7 @@ export type Database = {
         };
         Insert: {
           kind?: string;
+          linked_song_ids?: string[];
           song_extras?: Json;
           announced_at?: string | null;
           created_at?: string;
@@ -190,6 +192,7 @@ export type Database = {
         };
         Update: {
           kind?: string;
+          linked_song_ids?: string[];
           song_extras?: Json;
           announced_at?: string | null;
           created_at?: string;

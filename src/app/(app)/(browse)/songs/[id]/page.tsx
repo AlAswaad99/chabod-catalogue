@@ -26,15 +26,24 @@ export default async function SongDetailPage({
 
   // Everything the page needs is requested at once — the session claims are
   // local (no network), so the three queries below are the only round trips.
-  const [user, fieldDefList, { data: songRow, error }, { data: attachments }, listNav] = await Promise.all([
+  const [user, fieldDefList, { data: songRow, error }, { data: attachments }, listNav, { data: linkedSessions }] = await Promise.all([
     getSessionUser(),
     getFieldDefs(),
     supabase.from("songs").select("*").eq("id", id).maybeSingle(),
     supabase.from("song_attachments").select("*").eq("song_id", id).order("created_at"),
     listId ? loadListNav(supabase, listId, id, i) : Promise.resolve(null),
+    // Members only get the shared ones (RLS).
+    supabase
+      .from("set_lists")
+      .select("id, title, service_date, shared")
+      .eq("kind", "worship")
+      .contains("linked_song_ids", [id])
+      .order("service_date", { ascending: false, nullsFirst: true }),
   ]);
+  // Only people who manage worship songs can page through them.
+  const browsable = songRow && (songRow.collection !== "worship" || canEditSong(user?.role ?? null, "worship"));
   const nav =
-    listNav ?? (songRow ? await loadCatalogueNav(supabase, songRow.collection as SongCollection, songRow.number) : null);
+    listNav ?? (browsable ? await loadCatalogueNav(supabase, songRow.collection as SongCollection, songRow.number) : null);
   if (error || !songRow) {
     notFound();
   }
@@ -83,6 +92,7 @@ export default async function SongDetailPage({
       playableRecordings={playableRecordings}
       signedAttachments={signedAttachments}
       nav={nav}
+      sessions={linkedSessions ?? []}
     />
   );
 }

@@ -12,7 +12,8 @@ export async function CatalogueListData({ role }: { role: MemberRole | null }) {
   const supabase = await createClient();
   const [fieldDefs, { data, error }] = await Promise.all([
     getFieldDefs(),
-    supabase.from("songs").select("id, collection, number, title, lyrics, metadata").order("number").limit(2000),
+    // Worship songs aren't listed here: they're reached through sessions.
+    supabase.from("songs").select("id, collection, number, title, lyrics, metadata").eq("collection", "choir").order("number").limit(2000),
   ]);
 
   const songs: SearchableSong[] = (data ?? []).map((row) => ({
