@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash } from "lucide-react";
 import { deleteSong } from "@/lib/actions/songs";
+import { songNumberText } from "@/lib/song-label";
+import type { SongCollection } from "@/types/song";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +18,7 @@ export function DeleteSongDialog({
   open,
   onOpenChange,
 }: {
-  song: { id: string; number: number; title: string };
+  song: { id: string; collection: SongCollection; number: number; title: string };
   recordingCount: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -26,7 +28,7 @@ export function DeleteSongDialog({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const label = `No. ${String(song.number).padStart(3, "0")} ${song.title}`;
+  const label = `${songNumberText(song.collection, song.number)} ${song.title}`;
 
   async function handleDelete() {
     setDeleting(true);
@@ -39,7 +41,7 @@ export function DeleteSongDialog({
     }
     onOpenChange(false);
     showToast(`Deleted ${label}`);
-    router.push("/catalogue");
+    router.push(song.collection === "worship" ? "/catalogue?tab=worship" : "/catalogue");
     router.refresh();
   }
 

@@ -16,7 +16,11 @@ export interface EditorSong {
 // any background images in use.
 export async function loadEditorData(styles: (DeckStyle | null)[]) {
   const supabase = await createClient();
-  const { data } = await supabase.from("songs").select("id, number, title, lyrics, updated_at").order("number");
+  const { data } = await supabase
+    .from("songs")
+    .select("id, number, title, lyrics, updated_at")
+    .eq("collection", "choir")
+    .order("number");
   const songs = (data ?? []) as unknown as EditorSong[];
 
   const paths = [...new Set(styles.map((s) => s?.backgroundImagePath).filter(Boolean) as string[])];

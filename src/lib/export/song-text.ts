@@ -1,6 +1,9 @@
-import type { LyricsSection, LyricsSectionType } from "@/types/song";
+import { songLabel } from "@/lib/song-label";
+import type { LyricsSection, LyricsSectionType, SongCollection } from "@/types/song";
 
 export interface ExportableSong {
+  /** Choir when omitted; affects only the file name. */
+  collection?: SongCollection;
   number: number;
   title: string;
   lyrics: LyricsSection[];
@@ -75,7 +78,7 @@ export function songsToText(songs: ExportableSong[]): string {
 }
 
 /** A safe-ish file name: "014 ክብር ይሁን". */
-export function exportFileName(song: Pick<ExportableSong, "number" | "title">, ext: string): string {
+export function exportFileName(song: Pick<ExportableSong, "collection" | "number" | "title">, ext: string): string {
   const title = song.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
-  return `${String(song.number).padStart(3, "0")} ${title || "song"}.${ext}`;
+  return `${songLabel(song.collection, song.number)} ${title || "song"}.${ext}`;
 }

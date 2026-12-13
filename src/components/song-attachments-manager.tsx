@@ -58,18 +58,18 @@ function timestampLabel(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}`;
 }
 
-// Admin-only recordings management (upload/delete). Playback for everyone
-// lives in DockedPlayer instead — this renders nothing for members, and
-// nothing for admins either once §4.4's editor grows its own recordings UI.
+// Recordings management (upload/delete) for whoever may edit the song.
+// Playback for everyone lives in DockedPlayer instead — this renders nothing
+// for others, and nothing for editors either once §4.4's editor grows its own recordings UI.
 export function SongAttachmentsManager({
   songId,
   songTitle,
-  isAdmin,
+  canManage,
   initialAttachments,
 }: {
   songId: string;
   songTitle: string;
-  isAdmin: boolean;
+  canManage: boolean;
   initialAttachments: AttachmentWithUrl[];
 }) {
   const router = useRouter();
@@ -154,7 +154,7 @@ export function SongAttachmentsManager({
     router.refresh();
   }
 
-  if (!isAdmin) return null;
+  if (!canManage) return null;
 
   return (
     <div className="space-y-3 border-t border-rule px-5 py-5">

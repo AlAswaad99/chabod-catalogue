@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getFieldDefs } from "@/lib/data";
+import { fieldsFor } from "@/lib/fields";
 import { BulkImport } from "@/components/bulk-import";
 import { sectionFirstLines } from "@/lib/bulk-import/match";
 import type { LyricsSection } from "@/types/song";
@@ -15,7 +16,7 @@ export default async function ImportPage() {
 
   return (
     <BulkImport
-      fieldDefs={fieldDefs}
+      fieldDefs={fieldsFor(fieldDefs, "choir")}
       catalogue={(rows ?? []).map((r) => ({
         id: r.id,
         number: r.number,

@@ -6,6 +6,7 @@ import { Ellipsis, Loader2, Music, Plus } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 interface BottomNavProps {
+  addHref: string;
   moreOpen: boolean;
   onToggleMore: () => void;
   moreButtonRef?: React.RefObject<HTMLButtonElement | null>;
@@ -28,9 +29,9 @@ function NavIcon({ icon: Icon, strokeWidth = 1.9 }: { icon: LucideIcon; strokeWi
   );
 }
 
-// Admin, mobile/tablet only (§3.14) — hidden at the desktop breakpoint,
+// Admins and leaders, mobile/tablet only (§3.14) — hidden at the desktop breakpoint,
 // where DesktopRail takes over both this and MoreSheet.
-export function BottomNav({ moreOpen, onToggleMore, moreButtonRef, constrainWidthAtTablet, hideOnPhone }: BottomNavProps) {
+export function BottomNav({ addHref, moreOpen, onToggleMore, moreButtonRef, constrainWidthAtTablet, hideOnPhone }: BottomNavProps) {
   const pathname = usePathname();
   const catalogueActive = pathname === "/catalogue" && !moreOpen;
 
@@ -52,7 +53,7 @@ export function BottomNav({ moreOpen, onToggleMore, moreButtonRef, constrainWidt
         <span className="text-[12px] font-semibold">Catalogue</span>
       </Link>
       <Link
-        href="/admin/songs/new"
+        href={addHref}
         className="m-2 flex flex-col items-center justify-center gap-1 rounded-md bg-primary text-primary-foreground"
       >
         <NavIcon icon={Plus} strokeWidth={2.3} />

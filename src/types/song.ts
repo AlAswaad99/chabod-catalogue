@@ -17,6 +17,8 @@ export interface MetadataFieldDefinition {
   is_default?: boolean;
   /** Position among default fields on the form (lower first). */
   sort_order?: number | null;
+  /** Set when only one collection's songs have this field. */
+  collection?: SongCollection | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

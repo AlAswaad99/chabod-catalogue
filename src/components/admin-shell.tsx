@@ -1,18 +1,30 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { useFullscreen } from "@/lib/fullscreen";
 import { BottomNav } from "./ui/bottom-nav";
 import { MoreSheet } from "./ui/more-sheet";
 import { DesktopRail } from "./ui/desktop-rail";
 
-export function AdminShell({ phoneNumber, children }: { phoneNumber: string | null; children: ReactNode }) {
+// The navigation for people who add songs. Leaders get it without the admin tools.
+export function AdminShell({
+  role,
+  phoneNumber,
+  children,
+}: {
+  role: "admin" | "leader";
+  phoneNumber: string | null;
+  children: ReactNode;
+}) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const { fullscreen } = useFullscreen();
+  const onWorshipTab = useSearchParams().get("tab") === "worship";
+  const addHref =
+    role === "leader" ? "/worship/songs/new" : `/admin/songs/new${onWorshipTab ? "?collection=worship" : ""}`;
 
   // Tablet split-view (§4.10): on the catalogue/song-detail routes, the
   // 380px list column is the only thing BottomNav sits under — everywhere
@@ -25,7 +37,7 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
   //  • the reading screen hides it on phones only (on tablets it sits under
   //    the list column and costs the lyrics nothing).
   const isFocusRoute =
-    /^\/admin\/songs\/(new|[^/]+\/edit)$/.test(pathname) ||
+    /^\/(admin|worship)\/songs\/(new|[^/]+\/edit)$/.test(pathname) ||
     pathname === "/admin/import" ||
     /^\/admin\/slides\/[^/]+$/.test(pathname) ||
     /^\/admin\/sets\/[^/]+$/.test(pathname) ||
@@ -40,7 +52,7 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
 
   return (
     <>
-      <DesktopRail phoneNumber={phoneNumber} />
+      <DesktopRail role={role} addHref={addHref} phoneNumber={phoneNumber} />
       <div
         className={`desktop:pb-0 desktop:pl-[232px] ${
           isFocusRoute ? "" : isReadingRoute ? "tablet:pb-[72px]" : "pb-[72px]"
@@ -50,6 +62,7 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
       </div>
       {!isFocusRoute && (
         <BottomNav
+          addHref={addHref}
           moreOpen={moreOpen}
           onToggleMore={() => setMoreOpen((v) => !v)}
           moreButtonRef={moreButtonRef}
@@ -57,7 +70,7 @@ export function AdminShell({ phoneNumber, children }: { phoneNumber: string | nu
           hideOnPhone={isReadingRoute}
         />
       )}
-      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} triggerRef={moreButtonRef} />
+      <MoreSheet role={role} open={moreOpen} onClose={() => setMoreOpen(false)} triggerRef={moreButtonRef} />
     </>
   );
 }

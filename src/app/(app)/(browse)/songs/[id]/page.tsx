@@ -5,6 +5,8 @@ import { getFieldDefs } from "@/lib/data";
 import { SongDetailView, type SongNav } from "@/components/song-detail-view";
 import { positionInList, songInListHref } from "@/lib/set-lists";
 import { sortByPart } from "@/lib/voice-parts";
+import { fieldsFor } from "@/lib/fields";
+import { canDeleteSong, canEditSong } from "@/lib/permissions";
 import type { Song, SongAttachment, SongCollection } from "@/types/song";
 
 function formatMetadataValue(value: unknown): string {
@@ -33,15 +35,13 @@ export default async function SongDetailPage({
   ]);
   const nav =
     listNav ?? (songRow ? await loadCatalogueNav(supabase, songRow.collection as SongCollection, songRow.number) : null);
-  const isAdmin = user?.isAdmin ?? false;
-
   if (error || !songRow) {
     notFound();
   }
 
   const song = songRow as unknown as Song;
 
-  const metaFields = fieldDefList
+  const metaFields = fieldsFor(fieldDefList, song.collection)
     .map((def) => {
       const raw = song.metadata?.[def.id];
       if (raw === undefined || raw === null || raw === "") return null;
@@ -77,7 +77,9 @@ export default async function SongDetailPage({
     <SongDetailView
       song={song}
       metaFields={metaFields}
-      isAdmin={isAdmin}
+      canEdit={canEditSong(user?.role ?? null, song.collection)}
+      canDelete={canDeleteSong(user, song)}
+      hasShell={user?.role === "admin" || user?.role === "leader"}
       playableRecordings={playableRecordings}
       signedAttachments={signedAttachments}
       nav={nav}
@@ -99,12 +101,19 @@ async function loadListNav(
   if (!pos) return null;
   const ids = [pos.prev?.id, pos.next?.id].filter((x): x is string => !!x);
   const { data: rows } = ids.length
-    ? await supabase.from("songs").select("id, number, title").in("id", ids)
-    : { data: [] as { id: string; number: number; title: string }[] };
+    ? await supabase.from("songs").select("id, collection, number, title").in("id", ids)
+    : { data: [] as { id: string; collection: string; number: number; title: string }[] };
   const byId = new Map((rows ?? []).map((r) => [r.id, r]));
   const link = (p: { id: string; index: number } | null) => {
     const s = p && byId.get(p.id);
-    return p && s ? { href: songInListHref(list.id, p.id, p.index), number: s.number, title: s.title } : null;
+    return p && s
+      ? {
+          href: songInListHref(list.id, p.id, p.index),
+          collection: s.collection as SongCollection,
+          number: s.number,
+          title: s.title,
+        }
+      : null;
   };
   return {
     list: { id: list.id, title: list.title, index: pos.index, count: pos.count },
@@ -125,6 +134,6 @@ async function loadCatalogueNav(
     songs().gt("number", number).order("number").limit(1),
   ]);
   const link = (s: { id: string; number: number; title: string } | undefined) =>
-    s ? { href: `/songs/${s.id}`, number: s.number, title: s.title } : null;
+    s ? { href: `/songs/${s.id}`, collection, number: s.number, title: s.title } : null;
   return { list: null, prev: link(before?.[0]), next: link(after?.[0]) };
 }

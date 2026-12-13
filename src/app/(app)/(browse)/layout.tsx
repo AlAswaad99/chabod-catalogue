@@ -9,13 +9,13 @@ import { CatalogueListSkeleton } from "@/components/catalogue-list-skeleton";
 // once here instead of on every song you open.
 export default async function BrowseLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
-  const isAdmin = user?.isAdmin ?? false;
+  const role = user?.role ?? null;
 
   return (
     <BrowseShell
       list={
         <Suspense fallback={<CatalogueListSkeleton />}>
-          <CatalogueListData isAdmin={isAdmin} />
+          <CatalogueListData role={role} />
         </Suspense>
       }
     >

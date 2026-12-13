@@ -1,9 +1,12 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
+import { songLabel } from "@/lib/song-label";
+import type { SongCollection } from "@/types/song";
 
 interface SongRowProps {
   href: string;
+  collection?: SongCollection;
   number: number;
   title: string;
   /** Character range within `title` to render in --accent (a search-match highlight). */
@@ -40,7 +43,7 @@ function PendingTint() {
   );
 }
 
-export function SongRow({ href, number, title, titleMatch, matchBadge, snippet, metaLine, selected }: SongRowProps) {
+export function SongRow({ href, collection, number, title, titleMatch, matchBadge, snippet, metaLine, selected }: SongRowProps) {
   return (
     <Link
       href={href}
@@ -50,7 +53,7 @@ export function SongRow({ href, number, title, titleMatch, matchBadge, snippet, 
     >
       <PendingTint />
       <span className={`type-mono pt-0.5 ${selected ? "text-brand" : "text-muted-foreground"}`}>
-        {String(number).padStart(3, "0")}
+        {songLabel(collection, number)}
       </span>
       <div className="min-w-0 space-y-0.5">
         <div className="flex items-start justify-between gap-2">

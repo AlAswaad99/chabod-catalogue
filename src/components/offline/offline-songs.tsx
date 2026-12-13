@@ -11,6 +11,9 @@ import { SearchBar } from "@/components/ui/search-bar";
 import { Wordmark } from "@/components/ui/wordmark";
 import { Button } from "@/components/ui/button";
 import { SongPager, type PagerSong } from "@/components/ui/song-pager";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { songLabel, songNumberText } from "@/lib/song-label";
+import type { SongCollection } from "@/types/song";
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener("online", cb);
@@ -35,6 +38,7 @@ export function OfflineSongs() {
   const [songId, setSongId] = useState<string | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<SongCollection>("choir");
 
   useEffect(() => {
     let alive = true;
@@ -59,24 +63,30 @@ export function OfflineSongs() {
   }, []);
 
   const songs = useMemo(() => data?.songs ?? [], [data]);
+  const hasWorship = useMemo(() => songs.some((s) => s.collection === "worship"), [songs]);
+  const tabSongs = useMemo(() => songs.filter((s) => (s.collection ?? "choir") === tab), [songs, tab]);
   const results = useMemo(
     () =>
       searchSongs(
-        songs.map((s) => ({ ...s, metadata: {} })),
+        tabSongs.map((s) => ({ ...s, metadata: {} })),
         [],
         query,
       ),
-    [songs, query],
+    [tabSongs, query],
   );
   const song = songId ? songs.find((s) => s.id === songId) : undefined;
   const setLists = data?.setLists ?? [];
   const setList = listId ? setLists.find((l) => l.id === listId) : undefined;
   const songById = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
-  // Neighbours: in set-list order when the song was opened from one, else by number.
-  const order = useMemo(
-    () => (setList ? setList.songIds.filter((id) => songById.has(id)) : [...songs].sort((a, b) => a.number - b.number).map((s) => s.id)),
-    [setList, songs, songById],
-  );
+  // Neighbours: in set-list order when the song was opened from one, else by
+  // number within the song's collection.
+  const collection = song?.collection ?? "choir";
+  const order = setList
+    ? setList.songIds.filter((id) => songById.has(id))
+    : songs
+        .filter((s) => (s.collection ?? "choir") === collection)
+        .sort((a, b) => a.number - b.number)
+        .map((s) => s.id);
 
   function open(id: string | null, list: string | null = null) {
     setSongId(id);
@@ -92,7 +102,7 @@ export function OfflineSongs() {
     const at = song ? order.indexOf(song.id) : -1;
     if (at === -1) return null;
     const s = songById.get(order[at + step]);
-    return s ? { number: s.number, title: s.title, onSelect: () => open(s.id, setList?.id ?? null) } : null;
+    return s ? { collection: s.collection, number: s.number, title: s.title, onSelect: () => open(s.id, setList?.id ?? null) } : null;
   }
 
   const banner = (
@@ -144,7 +154,7 @@ export function OfflineSongs() {
           <ReadingSizeControl />
         </header>
         <div className="space-y-1 border-b border-rule px-5 pb-4">
-          <p className="type-mono text-muted-foreground">No. {String(song.number).padStart(3, "0")}</p>
+          <p className="type-mono text-muted-foreground">{songNumberText(song.collection, song.number)}</p>
           <h1 className="type-song-title text-ink">{song.title}</h1>
           {song.details.length > 0 && (
             <p className="type-meta pt-1">{song.details.map((d) => `${d.name}: ${d.value}`).join(" · ")}</p>
@@ -178,7 +188,7 @@ export function OfflineSongs() {
                   className="grid w-full grid-cols-[28px_52px_1fr] items-start gap-2 border-b border-rule py-3 text-left"
                 >
                   <span className="type-mono pt-0.5 text-muted-foreground">{i + 1}</span>
-                  <span className="type-mono pt-0.5 text-brand">{String(s.number).padStart(3, "0")}</span>
+                  <span className="type-mono pt-0.5 text-brand">{songLabel(s.collection, s.number)}</span>
                   <span className="type-list-title truncate text-ink">{s.title}</span>
                 </button>
               </li>
@@ -197,6 +207,19 @@ export function OfflineSongs() {
         <span className="type-meta">{songs.length} saved songs</span>
       </header>
       <div className="sticky top-0 z-10 bg-ground px-4 pb-3">
+        {hasWorship && (
+          <div className="pb-2">
+            <SegmentedControl
+              aria-label="Collection"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: "choir", label: "Choir" },
+                { value: "worship", label: "Worship" },
+              ]}
+            />
+          </div>
+        )}
         <SearchBar value={query} onChange={setQuery} placeholder="Search title or lyrics…" />
       </div>
       {setLists.length > 0 && query.trim() === "" && (
@@ -224,7 +247,7 @@ export function OfflineSongs() {
             onClick={() => open(s.id)}
             className="grid w-full grid-cols-[52px_1fr] items-start gap-2 border-b border-rule py-3 text-left"
           >
-            <span className="type-mono pt-0.5 text-muted-foreground">{String(s.number).padStart(3, "0")}</span>
+            <span className="type-mono pt-0.5 text-muted-foreground">{songLabel(s.collection, s.number)}</span>
             <span className="type-list-title truncate text-ink">{s.title}</span>
           </button>
         ))}

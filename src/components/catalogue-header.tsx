@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { useTheme } from "@/lib/theme";
 
 // Members have no bottom bar or More sheet (§4.2), so their theme toggle and
-// sign-out live here instead. Admins already get both from AdminShell
-// (BottomNav/MoreSheet/DesktopRail), so this header stays wordmark + count
-// for them.
-export function CatalogueHeader({ isAdmin, songCount }: { isAdmin: boolean; songCount: number }) {
+// sign-out live here instead. Admins and leaders already get both from
+// AdminShell (BottomNav/MoreSheet/DesktopRail), so this header stays
+// wordmark + count for them.
+export function CatalogueHeader({ hasShell, songCount }: { hasShell: boolean; songCount: number }) {
   const [theme, setTheme] = useTheme();
 
   return (
@@ -22,7 +22,7 @@ export function CatalogueHeader({ isAdmin, songCount }: { isAdmin: boolean; song
           <NumberFlow value={songCount} /> {songCount === 1 ? "song" : "songs"}
         </span>
         <Button variant="icon" icon={ListMusic} href="/sets" aria-label="Set lists" />
-        {!isAdmin && (
+        {!hasShell && (
           <>
             <Button
               variant="icon"

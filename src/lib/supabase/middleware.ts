@@ -58,7 +58,10 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(next ? new URL(next, request.url) : url);
   }
 
-  if (user && pathname.startsWith("/admin") && role !== "admin") {
+  const mayEnter = pathname.startsWith("/admin")
+    ? role === "admin"
+    : !pathname.startsWith("/worship") || role === "admin" || role === "leader";
+  if (user && !mayEnter) {
     const url = request.nextUrl.clone();
     url.pathname = "/catalogue";
     return NextResponse.redirect(url);

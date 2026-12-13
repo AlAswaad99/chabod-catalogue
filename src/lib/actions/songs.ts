@@ -185,8 +185,10 @@ export async function deleteSong(id: string): Promise<{ error: string | null }> 
     .eq("song_id", id);
   if (listErr) return { error: listErr.message };
 
-  const { error } = await supabase.from("songs").delete().eq("id", id);
+  // A delete the database doesn't allow removes no rows and raises no error.
+  const { data: deleted, error } = await supabase.from("songs").delete().eq("id", id).select("id");
   if (error) return { error: error.message };
+  if (!deleted?.length) return { error: "You can only delete songs you added." };
 
   const paths = (attachments ?? []).map((a) => a.storage_path).filter(Boolean);
   if (paths.length > 0) {

@@ -1,12 +1,13 @@
 import { foldForSearch } from "./geez";
 import { isLatinQuery, looseMatch } from "./translit";
-import type { LyricsSection, MetadataFieldDefinition, Song, SongMetadata } from "@/types/song";
+import type { LyricsSection, MetadataFieldDefinition, Song, SongMetadata, SongCollection } from "@/types/song";
 
 // The catalogue list ships only what search and the row need — lyrics are
 // reduced to their text (no section type/label) to keep the payload small,
 // since the whole list is searched client-side.
 export interface SearchableSong {
   id: string;
+  collection?: SongCollection;
   number: number;
   title: string;
   lyrics: Pick<LyricsSection, "text">[];
@@ -117,7 +118,9 @@ export function searchSongs(
       .map((song) => ({ song, tier: 0 as SearchTier }));
   }
 
-  const queryAsNumber = /^\d+$/.test(query) ? parseInt(query, 10) : null;
+  // "22" finds that number; "W3" only the worship song.
+  const [, worshipOnly, digits] = query.match(/^(w?)(\d+)$/i) ?? [];
+  const queryAsNumber = digits ? parseInt(digits, 10) : null;
   const latin = isLatinQuery(query);
   const results: SearchMatch[] = [];
 
@@ -128,7 +131,7 @@ export function searchSongs(
       continue;
     }
 
-    if (queryAsNumber !== null && song.number === queryAsNumber) {
+    if (queryAsNumber !== null && song.number === queryAsNumber && (!worshipOnly || song.collection === "worship")) {
       results.push({ song, tier: 0, matchBadge: "Number" });
       continue;
     }

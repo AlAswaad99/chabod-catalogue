@@ -2,18 +2,19 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
-import { defaultFieldsInOrder, isEmptyValue } from "@/lib/fields";
+import { defaultFieldsInOrder, fieldsFor, isEmptyValue } from "@/lib/fields";
+import { canEditSong } from "@/lib/permissions";
 import { renderSongPdf } from "@/lib/export/song-pdf";
 import { exportFileName } from "@/lib/export/song-text";
 import type { Song } from "@/types/song";
 
-// GET /api/songs/:id/pdf: a printable A4 lyric sheet (admins only). Details
-// shown are the default fields, in their form order.
+// GET /api/songs/:id/pdf: a printable A4 lyric sheet, for whoever may edit the
+// song. Details shown are the default fields, in their form order.
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getSessionUser();
-  if (!user?.isAdmin) {
-    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  if (!user) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }
 
   const supabase = await createClient();
@@ -25,8 +26,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "Song not found." }, { status: 404 });
   }
   const song = data as unknown as Song;
+  if (!canEditSong(user.role, song.collection)) {
+    return NextResponse.json({ error: "You can't export this song." }, { status: 403 });
+  }
 
-  const details = defaultFieldsInOrder(fieldDefs)
+  const details = defaultFieldsInOrder(fieldsFor(fieldDefs, song.collection))
     .filter((def) => !isEmptyValue(song.metadata?.[def.id]))
     .map((def) => {
       const v = song.metadata[def.id];
@@ -34,7 +38,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
 
   const link = `${new URL(request.url).origin}/songs/${song.id}`;
-  const pdf = await renderSongPdf({ number: song.number, title: song.title, lyrics: song.lyrics, details, link });
+  const pdf = await renderSongPdf({ collection: song.collection, number: song.number, title: song.title, lyrics: song.lyrics, details, link });
   const filename = exportFileName(song, "pdf");
 
   return new NextResponse(new Uint8Array(pdf), {

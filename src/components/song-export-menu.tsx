@@ -43,6 +43,7 @@ function useSongExports(song: Song, details: Details) {
 
   function downloadText() {
     const text = songToText({
+      collection: song.collection,
       number: song.number,
       title: song.title,
       lyrics: song.lyrics,
@@ -94,7 +95,7 @@ function ExportItems({ song, details }: { song: Song; details: Details }) {
 const TRIGGER =
   "flex h-11 items-center gap-2 rounded-md px-2.5 text-foreground hover:bg-secondary";
 
-// Desktop: a labelled "Export" menu (admins).
+// Desktop: a labelled "Export" menu (whoever may edit the song).
 export function SongExportMenu({
   song,
   details,
@@ -123,14 +124,16 @@ export function SongExportMenu({
 export function SongMoreMenu({
   song,
   details,
-  isAdmin,
+  canExport,
+  canDelete,
   onFullscreen,
   onStage,
   recordingCount = 0,
 }: {
   song: Song;
   details: Details;
-  isAdmin: boolean;
+  canExport: boolean;
+  canDelete: boolean;
   onFullscreen: () => void;
   onStage?: () => void;
   recordingCount?: number;
@@ -164,8 +167,8 @@ export function SongMoreMenu({
               <span className="text-sm font-medium">Stage mode</span>
             </DropdownMenuItem>
           )}
-          {isAdmin && <ExportItems song={song} details={details} />}
-          {isAdmin && (
+          {canExport && <ExportItems song={song} details={details} />}
+          {canDelete && (
             <DropdownMenuItem
               onClick={() => setDeleteOpen(true)}
               variant="destructive"
@@ -177,9 +180,9 @@ export function SongMoreMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {isAdmin && (
+      {canDelete && (
         <DeleteSongDialog
-          song={{ id: song.id, number: song.number, title: song.title }}
+          song={{ id: song.id, collection: song.collection, number: song.number, title: song.title }}
           recordingCount={recordingCount}
           open={deleteOpen}
           onOpenChange={setDeleteOpen}

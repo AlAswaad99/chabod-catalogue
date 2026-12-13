@@ -2,7 +2,8 @@ import "server-only";
 import path from "node:path";
 import { Document, Font, Link, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { annotateSections } from "@/lib/lyrics";
-import type { LyricsSection, LyricsSectionType } from "@/types/song";
+import { songNumberText } from "@/lib/song-label";
+import type { LyricsSection, LyricsSectionType, SongCollection } from "@/types/song";
 
 // Fonts are embedded from the @fontsource packages (OFL). The files are
 // listed in next.config.ts → outputFileTracingIncludes so they ship with the
@@ -85,6 +86,7 @@ const styles = StyleSheet.create({
 const MARKS: Partial<Record<LyricsSectionType, string>> = { intro: "IN", bridge: "BR", outro: "OUT", other: "•" };
 
 export interface PdfSong {
+  collection?: SongCollection;
   number: number;
   title: string;
   lyrics: LyricsSection[];
@@ -132,14 +134,14 @@ function Section({ section }: { section: ReturnType<typeof annotateSections>[num
 
 function SongDocument({ song }: { song: PdfSong }) {
   return (
-    <Document title={`${String(song.number).padStart(3, "0")} ${song.title}`} author="ካቦድ መዘምራን" creator="Chabod Catalogue">
+    <Document title={`${songNumberText(song.collection, song.number)} ${song.title}`} author="ካቦድ መዘምራን" creator="Chabod Catalogue">
       <Page size="A4" style={styles.page}>
         <Text style={styles.choir} fixed>
           ካቦድ መዘምራን
         </Text>
         <View style={styles.headerRule} fixed />
 
-        <Text style={styles.number}>No. {String(song.number).padStart(3, "0")}</Text>
+        <Text style={styles.number}>{songNumberText(song.collection, song.number)}</Text>
         <Text style={styles.title}>{song.title}</Text>
         {song.details.length > 0 && (
           <View style={styles.details}>
@@ -164,7 +166,7 @@ function SongDocument({ song }: { song: PdfSong }) {
 
         <View style={styles.footer} fixed>
           <Text>
-            No. {String(song.number).padStart(3, "0")} · {song.title}
+            {songNumberText(song.collection, song.number)} · {song.title}
           </Text>
           <Text render={({ pageNumber, totalPages }) => (totalPages > 1 ? `${pageNumber} / ${totalPages}` : "")} />
         </View>

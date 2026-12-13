@@ -44,9 +44,17 @@ function RailLink({ href, icon, name, active }: { href: string; icon: LucideIcon
   );
 }
 
-// Desktop (1200px+) admin chrome — replaces both BottomNav and MoreSheet
+// Desktop (1200px+) admin and leader chrome — replaces both BottomNav and MoreSheet
 // entirely (§4.10). Members never see this at any width.
-export function DesktopRail({ phoneNumber }: { phoneNumber: string | null }) {
+export function DesktopRail({
+  role,
+  addHref,
+  phoneNumber,
+}: {
+  role: "admin" | "leader";
+  addHref: string;
+  phoneNumber: string | null;
+}) {
   const pathname = usePathname();
   const [theme, changeTheme] = useTheme();
 
@@ -60,7 +68,7 @@ export function DesktopRail({ phoneNumber }: { phoneNumber: string | null }) {
       </div>
 
       <div className="px-3">
-        <Button variant="primary" icon={Plus} href="/admin/songs/new">
+        <Button variant="primary" icon={Plus} href={addHref}>
           Add song
         </Button>
       </div>
@@ -69,12 +77,16 @@ export function DesktopRail({ phoneNumber }: { phoneNumber: string | null }) {
         <RailLink href="/catalogue" icon={Music} name="Catalogue" active={catalogueActive} />
       </nav>
 
-      <p className="type-section-label mt-6 px-5 pb-1">Admin tools</p>
-      <nav className="space-y-0.5 px-3" aria-label="Admin tools">
-        {TOOLS.map((tool) => (
-          <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href || pathname.startsWith(`${tool.href}/`)} />
-        ))}
-      </nav>
+      {role === "admin" && (
+        <>
+          <p className="type-section-label mt-6 px-5 pb-1">Admin tools</p>
+          <nav className="space-y-0.5 px-3" aria-label="Admin tools">
+            {TOOLS.map((tool) => (
+              <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href || pathname.startsWith(`${tool.href}/`)} />
+            ))}
+          </nav>
+        </>
+      )}
 
       <div className="mt-auto space-y-3 border-t border-rule px-4 py-4">
         <SegmentedControl

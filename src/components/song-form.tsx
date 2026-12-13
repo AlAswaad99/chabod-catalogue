@@ -19,13 +19,15 @@ import { LyricsTextEditor } from "@/components/lyrics-text-editor";
 import { lyricsToText } from "@/lib/export/song-text";
 import { parseLyricsText } from "@/lib/bulk-import/parse";
 import { lyricsTextLosses } from "@/lib/bulk-import/lyrics-text";
-import { defaultFieldsInOrder, isEmptyValue } from "@/lib/fields";
+import { defaultFieldsInOrder, fieldsFor, isEmptyValue } from "@/lib/fields";
+import { songLabel, songNumberText } from "@/lib/song-label";
 import { DefaultFieldToggle } from "@/components/default-field-toggle";
 import type { LyricsItem } from "@/components/lyrics-editor";
 import type {
   MetadataFieldDefinition,
   MetadataFieldType,
   Song,
+  SongCollection,
   SongMetadata,
 } from "@/types/song";
 
@@ -40,23 +42,29 @@ export function SongForm({
   initialSong,
   initialFieldDefs,
   closeHref,
-  provisionalNumber,
   songNumbers,
   recordingCount = 0,
+  initialCollection = "choir",
+  isAdmin = false,
+  canDelete = false,
 }: {
   initialSong?: Song;
   initialFieldDefs: MetadataFieldDefinition[];
   closeHref: string;
-  /** Next sequence value, shown as "No. 0XX" for a brand-new song (Step 7). Ignored when editing. */
-  provisionalNumber?: number;
-  /** Every song's id/number/title, so editing the number can warn about the swap. Edit mode only. */
-  songNumbers?: { id: string; number: number; title: string }[];
+  /** Every song's id/collection/number/title: gives the next number and names number clashes. */
+  songNumbers: { id: string; collection: SongCollection; number: number; title: string }[];
   /** Edit mode: how many recordings the song has (named in the delete confirmation). */
   recordingCount?: number;
+  /** New songs: where they go. Admins can switch it; editing keeps the song's own. */
+  initialCollection?: SongCollection;
+  /** Admins pick the collection and number, and create new detail fields. */
+  isAdmin?: boolean;
+  canDelete?: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
 
+  const [collection, setCollection] = useState<SongCollection>(initialSong?.collection ?? initialCollection);
   const [title, setTitle] = useState(initialSong?.title ?? "");
   const [numberInput, setNumberInput] = useState(initialSong ? String(initialSong.number) : "");
   const [items, setItems] = useState<LyricsItem[]>(() => itemsFromSections(initialSong?.lyrics ?? []));
@@ -83,14 +91,15 @@ export function SongForm({
   const [createError, setCreateError] = useState<string | null>(null);
   const [createDefault, setCreateDefault] = useState(false);
 
-  const fieldDefMap = new Map(fieldDefs.map((f) => [f.id, f]));
+  const collectionFields = fieldsFor(fieldDefs, collection);
+  const fieldDefMap = new Map(collectionFields.map((f) => [f.id, f]));
   // Default fields always show with their input (in their chosen order); any
   // other field this song uses follows. The rest are one-tap chips above
   // "Add field", which itself is only for creating a brand-new field.
-  const defaultFields = defaultFieldsInOrder(fieldDefs);
+  const defaultFields = defaultFieldsInOrder(collectionFields);
   const defaultIds = defaultFields.map((f) => f.id);
   const shownFieldIds = [...defaultIds, ...assignedFieldIds.filter((id) => !defaultIds.includes(id))];
-  const chipFields = fieldDefs
+  const chipFields = collectionFields
     .filter((f) => !f.is_default && !assignedFieldIds.includes(f.id))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -205,15 +214,15 @@ export function SongForm({
   const outOfRange = parsedNumber === null || parsedNumber < 1 || parsedNumber > 9999;
   const numberChanged = !!initialSong && parsedNumber !== null && parsedNumber !== initialSong.number;
   const numberInvalid = initialSong ? outOfRange : !isBlank && outOfRange;
+  const sameCollection = songNumbers.filter((s) => s.collection === collection);
   const holder =
-    parsedNumber !== null && !numberInvalid && songNumbers
-      ? songNumbers.find((s) => s.number === parsedNumber && s.id !== initialSong?.id)
+    parsedNumber !== null && !numberInvalid
+      ? sameCollection.find((s) => s.number === parsedNumber && s.id !== initialSong?.id)
       : undefined;
   const swapTarget = initialSong && numberChanged ? holder : undefined;
   // A new song can't swap, so a taken number blocks saving until it's changed.
   const numberClash = !initialSong ? holder : undefined;
-  const nextNumber =
-    provisionalNumber ?? (songNumbers ? Math.max(0, ...songNumbers.map((s) => s.number)) + 1 : undefined);
+  const nextNumber = Math.max(0, ...sameCollection.map((s) => s.number)) + 1;
 
   const hasLyrics = items.some((it) => it.text.trim().length > 0);
   const canSave = title.trim().length > 0 && hasLyrics && !numberInvalid && !numberClash;
@@ -245,22 +254,26 @@ export function SongForm({
           return;
         }
         numberToast = numberData.swapped
-          ? `No. ${numberData.number} · “${numberData.swapped.title}” moved to No. ${numberData.swapped.number}`
-          : `Renumbered to No. ${numberData.number}`;
+          ? `${songNumberText(collection, numberData.number)} · “${numberData.swapped.title}” moved to ${songNumberText(collection, numberData.swapped.number)}`
+          : `Renumbered to ${songNumberText(collection, numberData.number)}`;
       }
 
       const { data, error: saveErr } = await saveSong({
         id: initialSong?.id,
         title: title.trim(),
         lyrics: itemsToSections(items),
-        metadata: Object.fromEntries(Object.entries(metadata).filter(([, v]) => !isEmptyValue(v))),
+        collection,
+        // A new song may have been switched between collections after filling in a field only one has.
+        metadata: Object.fromEntries(
+          Object.entries(metadata).filter(([id, v]) => !isEmptyValue(v) && (initialSong || fieldDefMap.has(id))),
+        ),
         number: !initialSong && parsedNumber !== null ? parsedNumber : undefined,
       });
       if (saveErr || !data) {
         setError(saveErr ?? "Couldn't save song.");
         return;
       }
-      showToast(numberToast ?? (initialSong ? "Song saved" : `Song added as No. ${data.number}`));
+      showToast(numberToast ?? (initialSong ? "Song saved" : `Song added as ${songNumberText(collection, data.number)}`));
       router.push(`/songs/${data.id}`);
       router.refresh();
     } finally {
@@ -278,11 +291,13 @@ export function SongForm({
         title={initialSong ? "Edit song" : "New song"}
         onClose={handleCloseClick}
         right={
-          displayNumber != null && (
-            <span className="type-mono text-muted-foreground">
-              No. <NumberFlow value={displayNumber} format={{ minimumIntegerDigits: 3, useGrouping: false }} />
-            </span>
-          )
+          <span className="type-mono text-muted-foreground">
+            {collection === "worship" ? "W" : "No. "}
+            <NumberFlow
+              value={displayNumber}
+              format={{ minimumIntegerDigits: collection === "worship" ? 1 : 3, useGrouping: false }}
+            />
+          </span>
         }
       />
 
@@ -307,6 +322,23 @@ export function SongForm({
       )}
 
       <div className="space-y-8 px-5 py-5 desktop:mx-auto desktop:max-w-[720px]">
+        {isAdmin && !initialSong && (
+          <div className="max-w-[260px]">
+            <SegmentedControl
+              aria-label="Collection"
+              value={collection}
+              onChange={(next) => {
+                setCollection(next);
+                setNumberInput("");
+              }}
+              options={[
+                { value: "choir", label: "Choir" },
+                { value: "worship", label: "Worship" },
+              ]}
+            />
+          </div>
+        )}
+
         <TextInput
           value={title}
           onChange={(e) => {
@@ -319,6 +351,7 @@ export function SongForm({
           autoFocus={!initialSong}
         />
 
+        {isAdmin && (
         <section className="space-y-2">
           <TextInput
             label="Song number"
@@ -328,7 +361,7 @@ export function SongForm({
               markDirty();
               setNumberInput(e.target.value.replace(/[^\d]/g, "").slice(0, 4));
             }}
-            placeholder={!initialSong && nextNumber ? String(nextNumber) : undefined}
+            placeholder={initialSong ? undefined : String(nextNumber)}
             compact
             className="w-[140px] font-mono"
             aria-describedby="song-number-hint"
@@ -342,7 +375,7 @@ export function SongForm({
             {numberInvalid
               ? "Enter a whole number from 1 to 9999."
               : numberClash
-                ? `No. ${parsedNumber} is already used by “${numberClash.title}”. Pick another number, or leave it blank${nextNumber ? ` for No. ${nextNumber}` : ""}.`
+                ? `No. ${parsedNumber} is already used by “${numberClash.title}”. Pick another number, or leave it blank for ${songLabel(collection, nextNumber)}.`
                 : swapTarget
                   ? `No. ${parsedNumber} is “${swapTarget.title}”. Saving swaps them: it becomes No. ${initialSong?.number}.`
                   : initialSong
@@ -351,11 +384,10 @@ export function SongForm({
                       : "Shown in the catalogue and on slides. Choosing a number another song has swaps the two."
                     : parsedNumber !== null
                       ? `No. ${parsedNumber} is free.`
-                      : nextNumber
-                        ? `Leave blank to use No. ${nextNumber} (the highest number plus one).`
-                        : "Leave blank to number it automatically."}
+                      : `Leave blank to use ${songNumberText(collection, nextNumber)} (the highest number plus one).`}
           </p>
         </section>
+        )}
 
         <section className="space-y-3">
           <p className="type-section-label">Details</p>
@@ -439,7 +471,7 @@ export function SongForm({
             </div>
           )}
 
-          {!showAddField ? (
+          {!isAdmin ? null : !showAddField ? (
             <Button type="button" variant="secondary" icon={Plus} onClick={openAddField}>
               Add field
             </Button>
@@ -542,13 +574,13 @@ export function SongForm({
 
         {error && <p className="type-body text-danger">{error}</p>}
 
-        {initialSong && (
+        {initialSong && canDelete && (
           <section className="space-y-2 border-t border-rule pt-6">
             <Button type="button" variant="danger" icon={Trash} onClick={() => setDeleteOpen(true)}>
               Delete song
             </Button>
             <DeleteSongDialog
-              song={{ id: initialSong.id, number: initialSong.number, title: initialSong.title }}
+              song={{ id: initialSong.id, collection, number: initialSong.number, title: initialSong.title }}
               recordingCount={recordingCount}
               open={deleteOpen}
               onOpenChange={setDeleteOpen}

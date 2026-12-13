@@ -1,4 +1,8 @@
-import type { MetadataFieldDefinition } from "@/types/song";
+import type { MetadataFieldDefinition, SongCollection } from "@/types/song";
+
+/** The fields that songs of this collection can have. */
+export const fieldsFor = (defs: MetadataFieldDefinition[], collection: SongCollection) =>
+  defs.filter((f) => !f.collection || f.collection === collection);
 
 /** Default fields in their chosen form order (then by name). */
 export function defaultFieldsInOrder(defs: MetadataFieldDefinition[]): MetadataFieldDefinition[] {

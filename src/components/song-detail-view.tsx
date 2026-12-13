@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, MonitorPlay, Pencil, Share2 } from "lucide-react";
 import { useShareLink } from "@/components/use-share-link";
+import { songNumberText } from "@/lib/song-label";
 import { SongPager } from "@/components/ui/song-pager";
 import { StageView } from "@/components/stage-view";
 import { useFullscreen } from "@/lib/fullscreen";
@@ -20,10 +21,11 @@ import { Button } from "@/components/ui/button";
 import type { MetaGridField } from "@/components/ui/meta-grid";
 import type { DockedPlayerRecording } from "@/components/ui/docked-player";
 import type { AttachmentWithUrl } from "@/components/song-attachments-manager";
-import type { Song } from "@/types/song";
+import type { Song, SongCollection } from "@/types/song";
 
 export interface NavSong {
   href: string;
+  collection?: SongCollection;
   number: number;
   title: string;
 }
@@ -38,14 +40,19 @@ export interface SongNav {
 export function SongDetailView({
   song,
   metaFields,
-  isAdmin,
+  canEdit,
+  canDelete,
+  hasShell,
   playableRecordings,
   signedAttachments,
   nav = null,
 }: {
   song: Song;
   metaFields: MetaGridField[];
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  /** Admins and leaders have the bottom bar, which the player sits above. */
+  hasShell: boolean;
   playableRecordings: DockedPlayerRecording[];
   signedAttachments: AttachmentWithUrl[];
   nav?: SongNav | null;
@@ -57,7 +64,7 @@ export function SongDetailView({
   const pager = <SongPager prev={nav?.prev ?? null} next={nav?.next ?? null} label={nav?.list ? "Set list" : undefined} />;
   const stageView = stage && (
     <StageView
-      songs={[{ id: song.id, number: song.number, title: song.title, lyrics: song.lyrics }]}
+      songs={[{ id: song.id, collection: song.collection, number: song.number, title: song.title, lyrics: song.lyrics }]}
       onExit={() => setStage(false)}
     />
   );
@@ -94,6 +101,9 @@ export function SongDetailView({
     );
   }
 
+  const listHref = song.collection === "worship" ? "/catalogue?tab=worship" : "/catalogue";
+  const editHref = song.collection === "worship" ? `/worship/songs/${song.id}/edit` : `/admin/songs/${song.id}/edit`;
+
   // The tablet split-view's list column is rendered by the (browse) layout
   // (BrowseShell), so this view is just the reading pane.
   return (
@@ -102,22 +112,23 @@ export function SongDetailView({
         className={`tablet:min-w-0 tablet:flex-1 ${playableRecordings.length > 0 ? "pb-[72px] desktop:pb-0" : ""}`}
       >
         <TopBar
-          backHref={nav?.list ? `/sets/${nav.list.id}` : "/catalogue"}
+          backHref={nav?.list ? `/sets/${nav.list.id}` : listHref}
           noBorder
           right={
             <div className="flex items-center gap-1.5 desktop:gap-2">
               <ReadingSizeControl />
               {/* Phone/tablet: edit stays one tap away; fullscreen and export live in "⋯". */}
-              {isAdmin && (
+              {canEdit && (
                 <div className="desktop:hidden">
-                  <Button variant="icon" icon={Pencil} href={`/admin/songs/${song.id}/edit`} aria-label="Edit song" />
+                  <Button variant="icon" icon={Pencil} href={editHref} aria-label="Edit song" />
                 </div>
               )}
               <div className="desktop:hidden">
                 <SongMoreMenu
                   song={song}
                   details={metaFields.map((f) => ({ name: f.name, value: f.value }))}
-                  isAdmin={isAdmin}
+                  canExport={canEdit}
+                  canDelete={canDelete}
                   onFullscreen={() => setFullscreen(true)}
                   onStage={() => setStage(true)}
                   recordingCount={signedAttachments.length}
@@ -138,7 +149,7 @@ export function SongDetailView({
               <div className="hidden desktop:block">
                 <Button variant="icon" icon={MonitorPlay} onClick={() => setStage(true)} aria-label="Stage mode" />
               </div>
-              {isAdmin && (
+              {canEdit && (
                 <>
                   <div className="hidden desktop:block">
                     <SongExportMenu song={song} details={metaFields.map((f) => ({ name: f.name, value: f.value }))} />
@@ -147,7 +158,7 @@ export function SongDetailView({
                     <Button
                       variant="secondary"
                       icon={Pencil}
-                      href={`/admin/songs/${song.id}/edit`}
+                      href={editHref}
                       fullWidth={false}
                       className="h-11 px-3"
                     >
@@ -165,7 +176,7 @@ export function SongDetailView({
         <div className="desktop:flex">
           <div className="min-w-0 flex-1 desktop:max-w-[600px] desktop:px-14">
             <div className="space-y-1 border-b border-rule px-5 pb-4 desktop:px-0">
-              <p className="type-mono text-muted-foreground">No. {String(song.number).padStart(3, "0")}</p>
+              <p className="type-mono text-muted-foreground">{songNumberText(song.collection, song.number)}</p>
               <h1 className="type-song-title text-ink">{song.title}</h1>
             </div>
 
@@ -185,12 +196,12 @@ export function SongDetailView({
         <SongAttachmentsManager
           songId={song.id}
           songTitle={song.title}
-          isAdmin={isAdmin}
+          canManage={canEdit}
           initialAttachments={signedAttachments}
         />
 
         <div className="desktop:hidden">
-          <DockedPlayer recordings={playableRecordings} aboveBottomNav={isAdmin} spanTabletRightColumn />
+          <DockedPlayer recordings={playableRecordings} aboveBottomNav={hasShell} spanTabletRightColumn />
         </div>
       </div>
       {stageView}

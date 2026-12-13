@@ -8,6 +8,8 @@ import type { MetadataFieldDefinition, SongMetadata } from "@/types/song";
 
 /** Fields with more distinct values than this are free text, not worth a filter. */
 export const MAX_FILTER_VALUES = 40;
+/** Higher for a collection's own fields (Singer), which have many values. */
+export const MAX_COLLECTION_FILTER_VALUES = 300;
 
 export interface FilterOption {
   fieldId: string;
@@ -47,7 +49,7 @@ export function buildFilterOptions(
     for (const song of songs) {
       for (const v of new Set(valuesOf(song.metadata?.[def.id]))) counts.set(v, (counts.get(v) ?? 0) + 1);
     }
-    if (counts.size === 0 || counts.size > MAX_FILTER_VALUES) continue;
+    if (counts.size === 0 || counts.size > (def.collection ? MAX_COLLECTION_FILTER_VALUES : MAX_FILTER_VALUES)) continue;
     const order = def.options ?? [];
     const values = [...counts.entries()]
       .map(([value, count]) => ({ value, count }))

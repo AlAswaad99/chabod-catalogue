@@ -10,6 +10,7 @@ import { SegmentedControl } from "./segmented-control";
 import { useTheme } from "@/lib/theme";
 
 interface MoreSheetProps {
+  role: "admin" | "leader";
   open: boolean;
   onClose: () => void;
   triggerRef?: React.RefObject<HTMLElement | null>;
@@ -34,11 +35,11 @@ function PendingSpinner() {
   );
 }
 
-// The admin tools sheet (phone and tablet; the desktop rail replaces it). Built
+// The "More" sheet: admin tools, theme and sign-out (phone and tablet; the desktop rail replaces it). Built
 // on the Drawer component: drag it down or flick to dismiss, tap the scrim or
 // press Esc to close, focus is trapped and restored — all handled by the
 // library rather than by hand.
-export function MoreSheet({ open, onClose }: MoreSheetProps) {
+export function MoreSheet({ role, open, onClose }: MoreSheetProps) {
   const pathname = usePathname();
   const [theme, changeTheme] = useTheme();
   const previousPathname = useRef(pathname);
@@ -55,12 +56,14 @@ export function MoreSheet({ open, onClose }: MoreSheetProps) {
     <Drawer open={open} onOpenChange={(next) => !next && onClose()} showSwipeHandle>
       <DrawerContent className="desktop:hidden">
         <DrawerHeader className="pb-3 text-left">
-          <DrawerTitle className="type-section-label font-sans !text-[11.5px] !font-semibold">Admin tools</DrawerTitle>
-          <DrawerDescription className="sr-only">Slides, import, members and metadata fields.</DrawerDescription>
+          <DrawerTitle className="type-section-label font-sans !text-[11.5px] !font-semibold">
+            {role === "admin" ? "Admin tools" : "More"}
+          </DrawerTitle>
+          <DrawerDescription className="sr-only">Tools, appearance and sign out.</DrawerDescription>
         </DrawerHeader>
 
         <div className="grid grid-cols-2 gap-px border-y border-rule bg-rule">
-          {TOOLS.map((tool) => (
+          {(role === "admin" ? TOOLS : []).map((tool) => (
             <Link
               key={tool.href}
               href={tool.href}

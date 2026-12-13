@@ -4,17 +4,17 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { stageScreens } from "@/lib/stage";
+import { songNumberText } from "@/lib/song-label";
 import { useWakeLockWhileMounted } from "@/components/song-lyrics";
-import type { LyricsSection, LyricsSectionType } from "@/types/song";
+import type { LyricsSection, LyricsSectionType, SongCollection } from "@/types/song";
 
 export interface StageSong {
   id: string;
+  collection?: SongCollection;
   number: number;
   title: string;
   lyrics: LyricsSection[];
 }
-
-const pad = (n: number) => String(n).padStart(3, "0");
 
 const SECTION_LABEL: Partial<Record<LyricsSectionType, string>> = {
   chorus: "አዝ",
@@ -128,7 +128,7 @@ export function StageView({ songs, exitHref, onExit }: { songs: StageSong[]; exi
     >
       <div className="flex h-12 shrink-0 items-center gap-3 px-4 text-muted-foreground">
         <p className="type-meta min-w-0 flex-1 truncate">
-          {song ? `No. ${pad(song.number)} · ${song.title}` : "End"}
+          {song ? `${songNumberText(song.collection, song.number)} · ${song.title}` : "End"}
           {songs.length > 1 && song ? ` · song ${(screen as { song: number }).song + 1} of ${songs.length}` : ""}
         </p>
         <span className="type-mono shrink-0">
@@ -151,7 +151,7 @@ export function StageView({ songs, exitHref, onExit }: { songs: StageSong[]; exi
         <div ref={textRef} className="w-full text-center leading-[1.25]" aria-live="polite">
           {screen.kind === "title" && (
             <>
-              <p className="type-mono text-[0.35em] text-brand">No. {pad(screen.number)}</p>
+              <p className="type-mono text-[0.35em] text-brand">{songNumberText(songs[screen.song].collection, screen.number)}</p>
               <p className="font-bold">{screen.title}</p>
             </>
           )}

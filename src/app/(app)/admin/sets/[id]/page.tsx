@@ -9,7 +9,7 @@ export default async function EditSetListPage({ params }: { params: Promise<{ id
   const supabase = await createClient();
   const [{ data: list }, { data: songs }] = await Promise.all([
     supabase.from("set_lists").select(SET_LIST_COLUMNS).eq("id", id).maybeSingle(),
-    supabase.from("songs").select("id, number, title, lyrics, updated_at").order("number"),
+    supabase.from("songs").select("id, number, title, lyrics, updated_at").eq("collection", "choir").order("number"),
   ]);
   if (!list) notFound();
 

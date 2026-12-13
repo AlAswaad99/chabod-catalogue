@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { songLabel } from "@/lib/song-label";
+import type { SongCollection } from "@/types/song";
 
 export interface PagerSong {
+  collection?: SongCollection;
   number: number;
   title: string;
   /** A link, or a handler for pages that switch songs in place (offline). */
   href?: string;
   onSelect?: () => void;
 }
-
-const pad = (n: number) => String(n).padStart(3, "0");
 
 // Previous / next song at the foot of the lyrics.
 export function SongPager({ prev, next, label }: { prev: PagerSong | null; next: PagerSong | null; label?: string }) {
@@ -29,7 +30,7 @@ function PagerCard({ song, dir }: { song: PagerSong; dir: "prev" | "next" }) {
       {!isNext && <ChevronLeft size={20} className="shrink-0 text-muted-foreground" aria-hidden />}
       <span className={`min-w-0 flex-1 ${isNext ? "text-right" : ""}`}>
         <span className="type-meta block">
-          {isNext ? "Next" : "Previous"} · {pad(song.number)}
+          {isNext ? "Next" : "Previous"} · {songLabel(song.collection, song.number)}
         </span>
         <span className="type-list-title block truncate text-ink">{song.title}</span>
       </span>

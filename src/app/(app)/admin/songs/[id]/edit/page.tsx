@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getFieldDefs } from "@/lib/data";
 import { SongForm } from "@/components/song-form";
-import type { Song } from "@/types/song";
+import type { Song, SongCollection } from "@/types/song";
 
 export default async function EditSongPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,10 +24,10 @@ export default async function EditSongPage({ params }: { params: Promise<{ id: s
       initialSong={song as unknown as Song}
       initialFieldDefs={fieldDefs}
       closeHref={`/songs/${id}`}
-      songNumbers={(numberRows ?? [])
-        .filter((r) => r.collection === song.collection)
-        .map((r) => ({ id: r.id, number: r.number, title: r.title }))}
+      songNumbers={(numberRows ?? []) as { id: string; collection: SongCollection; number: number; title: string }[]}
       recordingCount={recordingCount ?? 0}
+      isAdmin
+      canDelete
     />
   );
 }

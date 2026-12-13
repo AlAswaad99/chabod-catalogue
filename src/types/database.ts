@@ -81,6 +81,7 @@ export type Database = {
       };
       metadata_field_definitions: {
         Row: {
+          collection: string | null;
           created_at: string;
           created_by: string | null;
           id: string;
@@ -92,6 +93,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          collection?: string | null;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -103,6 +105,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          collection?: string | null;
           created_at?: string;
           created_by?: string | null;
           id?: string;

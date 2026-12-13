@@ -13,6 +13,8 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import type { SearchableSong } from "@/lib/search/rank";
+import { songLabel } from "@/lib/song-label";
+import type { MemberRole } from "@/types/song";
 
 const ADMIN_ACTIONS = [
   { href: "/admin/songs/new", icon: Plus, name: "Add song" },
@@ -24,16 +26,19 @@ const ADMIN_ACTIONS = [
   { href: "/admin/metadata-fields", icon: Tag, name: "Metadata fields" },
 ];
 
+const LEADER_ACTIONS = [{ href: "/worship/songs/new", icon: Plus, name: "Add worship song" }];
+
 // Ctrl/⌘K jump menu (cmdk). Type a number or part of a title to open that song
-// without touching the list; admins also get shortcuts to their tools. The list
+// without touching the list; admins and leaders also get shortcuts. The list
 // search stays the place for lyrics/metadata searching.
 export function CommandPalette({
   songs,
-  isAdmin,
+  role,
 }: {
   songs: SearchableSong[];
-  isAdmin: boolean;
+  role: MemberRole | null;
 }) {
+  const actions = role === "admin" ? ADMIN_ACTIONS : role === "leader" ? LEADER_ACTIONS : [];
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -68,23 +73,23 @@ export function CommandPalette({
             {songs.map((song) => (
               <CommandItem
                 key={song.id}
-                value={`${song.number} ${String(song.number).padStart(3, "0")} ${song.title}`}
+                value={`${song.number} ${songLabel(song.collection, song.number)} ${song.title} ${song.id}`}
                 onSelect={() => go(`/songs/${song.id}`)}
               >
                 <Music aria-hidden />
                 <span className="type-mono w-9 shrink-0 text-muted-foreground">
-                  {String(song.number).padStart(3, "0")}
+                  {songLabel(song.collection, song.number)}
                 </span>
                 <span className="truncate">{song.title}</span>
               </CommandItem>
             ))}
           </CommandGroup>
-          {isAdmin && (
-            <CommandGroup heading="Admin">
-              {ADMIN_ACTIONS.map((a) => (
+          {actions.length > 0 && (
+            <CommandGroup heading={role === "admin" ? "Admin" : "Worship"}>
+              {actions.map((a) => (
                 <CommandItem
                   key={a.href}
-                  value={`admin ${a.name}`}
+                  value={`action ${a.name}`}
                   onSelect={() => go(a.href)}
                 >
                   <a.icon aria-hidden />

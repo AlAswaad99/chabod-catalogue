@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
-import { isEmptyValue } from "@/lib/fields";
+import { fieldsFor, isEmptyValue } from "@/lib/fields";
 import type { Song } from "@/types/song";
 
 // GET /api/offline/songs: the whole catalogue (a few hundred songs) with
@@ -14,7 +14,7 @@ export async function GET() {
 
   const supabase = await createClient();
   const [{ data, error }, fieldDefs, { data: lists }] = await Promise.all([
-    supabase.from("songs").select("id, number, title, lyrics, metadata").order("number").limit(2000),
+    supabase.from("songs").select("id, collection, number, title, lyrics, metadata").order("number").limit(2000),
     getFieldDefs(),
     supabase
       .from("set_lists")
@@ -25,12 +25,14 @@ export async function GET() {
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const songs = ((data ?? []) as unknown as Pick<Song, "id" | "number" | "title" | "lyrics" | "metadata">[]).map((s) => ({
+  const rows = (data ?? []) as unknown as Pick<Song, "id" | "collection" | "number" | "title" | "lyrics" | "metadata">[];
+  const songs = rows.map((s) => ({
     id: s.id,
+    collection: s.collection,
     number: s.number,
     title: s.title,
     lyrics: s.lyrics,
-    details: fieldDefs
+    details: fieldsFor(fieldDefs, s.collection)
       .filter((d) => !isEmptyValue(s.metadata?.[d.id]))
       .map((d) => {
         const v = s.metadata[d.id];
