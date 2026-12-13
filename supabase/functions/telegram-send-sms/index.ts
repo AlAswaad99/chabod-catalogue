@@ -10,6 +10,7 @@
 // gets an error, never a logged code.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { Webhook } from "npm:standardwebhooks@1.0.0";
+import { loginCodeMessage } from "../_shared/format.ts";
 
 const SEND_SMS_HOOK_SECRET = Deno.env.get("send_sms_hook_secret") ?? "";
 const TELEGRAM_BOT_TOKEN = Deno.env.get("telegram_bot_token") ?? "";
@@ -65,15 +66,18 @@ Deno.serve(async (req) => {
     });
   }
 
-  const message = `Your Chabod Choir Catalogue login code is: ${otp}`;
-  const telegramResponse = await fetch(
-    `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
-    {
+  const send = (message: Record<string, unknown>) =>
+    fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: link.telegram_chat_id, text: message }),
-    },
-  );
+      body: JSON.stringify({ chat_id: link.telegram_chat_id, ...message }),
+    });
+  let telegramResponse = await send(loginCodeMessage(otp));
+  // Signing in mustn't depend on the formatting being accepted.
+  if (telegramResponse.status === 400) {
+    console.error("telegram-send-sms: rich message refused", await telegramResponse.text());
+    telegramResponse = await send({ text: `Your Chabod Choir Catalogue login code is: ${otp}` });
+  }
 
   if (!telegramResponse.ok) {
     const body = await telegramResponse.text();

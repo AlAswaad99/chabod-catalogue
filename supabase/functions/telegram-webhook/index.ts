@@ -45,7 +45,7 @@ const HELP = [
   "/song W3 — the lyrics of worship song W3",
   "/song words — find a song by its title or lyrics, in Ge'ez or Latin letters (kabod yihonal)",
   "/set — the next set list",
-  "/worship — the next worship session, with keys",
+  "/worship — the next worship session: tap a song for its lyrics",
   "/stop — stop set-list announcements",
   "/start — turn them back on",
   "",
@@ -165,7 +165,7 @@ async function nextSetList(chatId: number, kind: Collection) {
     const song = byId.get(id);
     return song ? [{ ...song, line: kind === "worship" ? extraLine(extras[i]) : "" }] : [];
   });
-  await sendMessage(chatId, setListMessage(list, songs, kind === "worship" ? "Worship" : "Set list"));
+  await sendMessage(chatId, setListMessage(list, songs, kind === "worship" ? "Worship" : "Set list", kind === "worship"));
 }
 
 Deno.serve(async (req) => {
@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (!allowed) {
-      await sendMessage(chatId, `${escapeHtml(phone)} isn't on the choir's member list yet. Ask an admin to add you, then try again.`);
+      await sendMessage(chatId, `<b>${escapeHtml(phone)}</b> isn't on the choir's member list yet. Ask an admin to add you, then try again.`);
       return ok();
     }
 
@@ -212,7 +212,7 @@ Deno.serve(async (req) => {
 
     await sendMessage(
       chatId,
-      "Phone number linked! Go back to the catalogue and request your login code — it'll show up right here.\n\nSend /help to see what else I can do.",
+      "<b>Phone number linked!</b> Go back to the catalogue and request your login code — it'll show up right here.\n\nSend /help to see what else I can do.",
       { reply_markup: { remove_keyboard: true } },
     );
     return ok();
@@ -252,11 +252,11 @@ Deno.serve(async (req) => {
   switch (command) {
     case "/start":
       await supabase.from("telegram_links").update({ announcements: true }).eq("phone_number", link.phone_number);
-      await sendMessage(chatId, `You're linked, and set-list announcements are on.\n\n${HELP}`);
+      await sendMessage(chatId, `<b>You're linked</b>, and set-list announcements are on.\n\n${HELP}`);
       break;
     case "/stop":
       await supabase.from("telegram_links").update({ announcements: false }).eq("phone_number", link.phone_number);
-      await sendMessage(chatId, "Set-list announcements are off. Send /start to turn them back on. Login codes still come here.");
+      await sendMessage(chatId, "<b>Set-list announcements are off.</b> Send /start to turn them back on. Login codes still come here.");
       break;
     case "/help":
       await sendMessage(chatId, HELP);

@@ -19,3 +19,12 @@ export function extraLine(extra: unknown): string {
   const { key, note } = (extra ?? {}) as { key?: unknown; note?: unknown };
   return [typeof key === "string" && key ? `Key ${key}` : "", typeof note === "string" ? note : ""].filter(Boolean).join(" · ");
 }
+
+/** The sign-in code: tap it, or the button, to copy. */
+export function loginCodeMessage(otp: string) {
+  return {
+    text: `<b>Chabod Choir Catalogue</b>\nYour login code:\n\n<code>${otp}</code>`,
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: [[{ text: "Copy code", copy_text: { text: otp } }]] },
+  };
+}

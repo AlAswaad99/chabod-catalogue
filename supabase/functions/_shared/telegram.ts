@@ -90,6 +90,14 @@ interface Section {
 
 const HEADINGS: Record<string, string> = { chorus: "አዝ", intro: "Intro", bridge: "Bridge", outro: "Outro" };
 
+const link = (path: string, text: string) => `<a href="${APP_URL}${path}">${escapeHtml(text)}</a>`;
+
+interface SessionRef {
+  id: string;
+  title: string;
+  service_date: string | null;
+}
+
 // A song as one or more HTML messages, split between sections to stay under the limit.
 export function songMessages(song: {
   id: string;
@@ -100,14 +108,14 @@ export function songMessages(song: {
 }): string[] {
   const number = song.collection === "worship" ? songLabel("worship", song.number) : `No. ${songLabel("choir", song.number)}`;
   const header = `<b>${number} · ${escapeHtml(song.title)}</b>`;
-  const footer = `${APP_URL}/songs/${song.id}`;
+  const footer = link(`/songs/${song.id}`, "Open in the catalogue");
   const blocks: string[] = [];
   let verse = 0;
   for (const s of song.lyrics ?? []) {
     if (!s.text?.trim()) continue;
     const text = escapeHtml(s.text.trim());
-    if (s.type === "verse") blocks.push(`${++verse}. ${text}`);
-    else blocks.push(HEADINGS[s.type] ? `<i>${HEADINGS[s.type]}</i>\n${text}` : text);
+    if (s.type === "verse") blocks.push(`<b>${++verse}.</b> ${text}`);
+    else blocks.push(HEADINGS[s.type] ? `<b><i>${HEADINGS[s.type]}</i></b>\n${text}` : text);
   }
 
   const messages: string[] = [];
@@ -131,24 +139,28 @@ export function songMessages(song: {
   return messages;
 }
 
-// "Set list" message: the songs in order with links, for /set, /worship and
-// announcements. `line` is a session's key and note for the song.
+// "Set list" message: the songs in order, for /set, /worship and announcements.
+// `line` is a session's key and note for the song; `tappable` adds a command
+// under each song that sends its lyrics.
 export function setListMessage(
-  list: { id: string; title: string; service_date: string | null },
+  list: SessionRef,
   songs: { collection?: Collection; number: number; title: string; line?: string }[],
   heading: string,
+  tappable = false,
 ): string {
   const date = formatServiceDate(list.service_date);
   const lines = songs.map((s, i) => {
-    const entry = `${i + 1}. ${songLabel(s.collection, s.number)} · ${escapeHtml(s.title)}`;
-    return s.line ? `${entry}\n    <i>${escapeHtml(s.line)}</i>` : entry;
+    const command = `/song_${s.collection === "worship" ? "w" : ""}${s.number}`;
+    const entry = `<b>${i + 1}.</b> ${songLabel(s.collection, s.number)} · ${escapeHtml(s.title)}`;
+    const under = [tappable ? command : "", s.line ? `<i>${escapeHtml(s.line)}</i>` : ""].filter(Boolean).join(" · ");
+    return under ? `${entry}\n    ${under}` : entry;
   });
   return [
     `<b>${escapeHtml(heading)}</b>`,
-    `${escapeHtml(list.title)}${date ? ` · ${date}` : ""}`,
+    `<b>${escapeHtml(list.title)}</b>${date ? ` · <i>${date}</i>` : ""}`,
     "",
-    ...(lines.length ? lines : ["(no songs yet)"]),
+    ...(lines.length ? lines : ["<i>(no songs yet)</i>"]),
     "",
-    `${APP_URL}/sets/${list.id}`,
+    link(`/sets/${list.id}`, "Open in the catalogue"),
   ].join("\n");
 }
