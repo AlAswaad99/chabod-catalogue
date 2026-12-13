@@ -70,13 +70,23 @@ async function findSong(chatId: number, query: string) {
   }
 
   if (/^\d{1,4}$/.test(q)) {
-    const { data } = await supabase.from("songs").select("id, number, title, lyrics").eq("number", Number(q)).maybeSingle();
+    const { data } = await supabase
+      .from("songs")
+      .select("id, number, title, lyrics")
+      .eq("collection", "choir")
+      .eq("number", Number(q))
+      .maybeSingle();
     if (data) await sendSong(chatId, data as SongRow);
     else await sendMessage(chatId, `There's no song No. ${pad3(Number(q))}.`);
     return;
   }
 
-  const { data } = await supabase.from("songs").select("id, number, title, lyrics").order("number").limit(2000);
+  const { data } = await supabase
+    .from("songs")
+    .select("id, number, title, lyrics")
+    .eq("collection", "choir")
+    .order("number")
+    .limit(2000);
   const songs = (data ?? []) as SongRow[];
   // Title, then lyrics; each tried as typed, then (for Latin letters) by sound: "kabod" finds ካቦድ.
   const needle = foldForSearch(q);

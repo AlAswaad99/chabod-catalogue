@@ -10,7 +10,7 @@ export default async function ImportPage() {
     getFieldDefs(),
     // Every song's number and title (to name number clashes) and the first
     // line of each section (to spot a pasted song that's already here).
-    supabase.from("songs").select("id, number, title, lyrics").order("number"),
+    supabase.from("songs").select("id, number, title, lyrics").eq("collection", "choir").order("number"),
   ]);
 
   return (

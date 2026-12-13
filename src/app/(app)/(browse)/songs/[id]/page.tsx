@@ -5,7 +5,7 @@ import { getFieldDefs } from "@/lib/data";
 import { SongDetailView, type SongNav } from "@/components/song-detail-view";
 import { positionInList, songInListHref } from "@/lib/set-lists";
 import { sortByPart } from "@/lib/voice-parts";
-import type { Song, SongAttachment } from "@/types/song";
+import type { Song, SongAttachment, SongCollection } from "@/types/song";
 
 function formatMetadataValue(value: unknown): string {
   return Array.isArray(value) ? value.join(", ") : String(value);
@@ -31,7 +31,8 @@ export default async function SongDetailPage({
     supabase.from("song_attachments").select("*").eq("song_id", id).order("created_at"),
     listId ? loadListNav(supabase, listId, id, i) : Promise.resolve(null),
   ]);
-  const nav = listNav ?? (songRow ? await loadCatalogueNav(supabase, songRow.number) : null);
+  const nav =
+    listNav ?? (songRow ? await loadCatalogueNav(supabase, songRow.collection as SongCollection, songRow.number) : null);
   const isAdmin = user?.isAdmin ?? false;
 
   if (error || !songRow) {
@@ -112,11 +113,16 @@ async function loadListNav(
   };
 }
 
-// The songs either side in catalogue number order.
-async function loadCatalogueNav(supabase: Awaited<ReturnType<typeof createClient>>, number: number): Promise<SongNav> {
+// The songs either side in number order, within the song's own collection.
+async function loadCatalogueNav(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  collection: SongCollection,
+  number: number,
+): Promise<SongNav> {
+  const songs = () => supabase.from("songs").select("id, number, title").eq("collection", collection);
   const [{ data: before }, { data: after }] = await Promise.all([
-    supabase.from("songs").select("id, number, title").lt("number", number).order("number", { ascending: false }).limit(1),
-    supabase.from("songs").select("id, number, title").gt("number", number).order("number").limit(1),
+    songs().lt("number", number).order("number", { ascending: false }).limit(1),
+    songs().gt("number", number).order("number").limit(1),
   ]);
   const link = (s: { id: string; number: number; title: string } | undefined) =>
     s ? { href: `/songs/${s.id}`, number: s.number, title: s.title } : null;

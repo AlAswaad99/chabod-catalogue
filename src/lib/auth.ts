@@ -1,11 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import type { MemberRole } from "@/types/song";
 
 export interface SessionUser {
   id: string;
   /** Digits only, e.g. "251944194561" — same shape as auth.users.phone. */
   phone: string | null;
+  role: MemberRole | null;
   isAdmin: boolean;
 }
 
@@ -31,10 +33,11 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const claims = data?.claims;
   if (!claims?.sub) return null;
 
-  const appMetadata = (claims.app_metadata ?? {}) as { role?: string };
+  const appMetadata = (claims.app_metadata ?? {}) as { role?: MemberRole };
   return {
     id: claims.sub,
     phone: typeof claims.phone === "string" && claims.phone ? claims.phone : null,
+    role: appMetadata.role ?? null,
     isAdmin: appMetadata.role === "admin",
   };
 });

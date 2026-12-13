@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
-import type { LyricsSection, SongMetadata } from "@/types/song";
+import type { LyricsSection, SongCollection, SongMetadata } from "@/types/song";
 
 export interface SaveSongInput {
   id?: string;
+  /** New songs only; choir when omitted. */
+  collection?: SongCollection;
   title: string;
   lyrics: LyricsSection[];
   metadata: SongMetadata;
@@ -19,8 +21,13 @@ const UNIQUE_VIOLATION = "23505";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Names who holds `number`, for a clear error instead of a raw constraint message.
-async function numberTakenMessage(supabase: Supabase, number: number) {
-  const { data } = await supabase.from("songs").select("title").eq("number", number).maybeSingle();
+async function numberTakenMessage(supabase: Supabase, collection: SongCollection, number: number) {
+  const { data } = await supabase
+    .from("songs")
+    .select("title")
+    .eq("collection", collection)
+    .eq("number", number)
+    .maybeSingle();
   return data
     ? `No. ${number} is already used by “${data.title}”. Pick another number, or leave it blank.`
     : `No. ${number} is already taken. Pick another number, or leave it blank.`;
@@ -34,6 +41,7 @@ async function numberTakenMessage(supabase: Supabase, number: number) {
 async function insertSong(
   supabase: Supabase,
   row: {
+    collection: SongCollection;
     title: string;
     lyrics: NonNullable<Json>;
     metadata: NonNullable<Json>;
@@ -51,6 +59,7 @@ async function insertSong(
       const { data: top } = await supabase
         .from("songs")
         .select("number")
+        .eq("collection", row.collection)
         .order("number", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -64,7 +73,7 @@ async function insertSong(
       return { data, error: null };
     }
     if (error.code !== UNIQUE_VIOLATION) return { data: null, error: error.message };
-    if (requested !== undefined) return { data: null, error: await numberTakenMessage(supabase, requested) };
+    if (requested !== undefined) return { data: null, error: await numberTakenMessage(supabase, row.collection, requested) };
     // Auto-numbered and lost a race: loop to read the new maximum.
   }
   return { data: null, error: "Couldn't assign a song number. Please try again." };
@@ -85,7 +94,8 @@ export async function saveSong(
   };
 
   if (!input.id) {
-    return insertSong(supabase, { ...payload, created_by: user?.id ?? null }, input.number);
+    const row = { ...payload, collection: input.collection ?? "choir", created_by: user?.id ?? null };
+    return insertSong(supabase, row, input.number);
   }
 
   const { data, error } = await supabase

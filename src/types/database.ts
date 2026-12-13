@@ -227,6 +227,7 @@ export type Database = {
       };
       songs: {
         Row: {
+          collection: string;
           created_at: string;
           created_by: string | null;
           id: string;
@@ -238,6 +239,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          collection?: string;
           created_at?: string;
           created_by?: string | null;
           id?: string;
@@ -249,6 +251,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          collection?: string;
           created_at?: string;
           created_by?: string | null;
           id?: string;

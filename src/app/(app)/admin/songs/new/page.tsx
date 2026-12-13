@@ -6,9 +6,9 @@ export default async function NewSongPage() {
   const supabase = await createClient();
   const [fieldDefs, { data: numberRows }] = await Promise.all([
     getFieldDefs(),
-    // id/number/title of every song: gives the form the next number and lets it
+    // id/number/title of every choir song: gives the form the next number and lets it
     // name the song a typed number would clash with.
-    supabase.from("songs").select("id, number, title").order("number"),
+    supabase.from("songs").select("id, number, title").eq("collection", "choir").order("number"),
   ]);
   const songNumbers = (numberRows ?? []).map((r) => ({ id: r.id, number: r.number, title: r.title }));
 

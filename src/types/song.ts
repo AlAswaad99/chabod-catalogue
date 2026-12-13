@@ -28,6 +28,7 @@ export type SongMetadata = Record<string, string | number | string[]>;
 
 export interface Song {
   id: string;
+  collection: SongCollection;
   number: number;
   title: string;
   lyrics: LyricsSection[];
@@ -49,7 +50,10 @@ export interface SongAttachment {
   created_at: string;
 }
 
-export type MemberRole = "admin" | "member";
+export type MemberRole = "admin" | "member" | "leader";
+
+/** Each collection numbers its songs from 1. */
+export type SongCollection = "choir" | "worship";
 
 export interface AllowedUser {
   id: string;

@@ -11,9 +11,9 @@ export default async function EditSongPage({ params }: { params: Promise<{ id: s
   const [{ data: song, error }, fieldDefs, { data: numberRows }, { count: recordingCount }] = await Promise.all([
     supabase.from("songs").select("*").eq("id", id).maybeSingle(),
     getFieldDefs(),
-    // Just id/number/title of every song, so the number field can warn which
-    // song a swap would affect before the admin saves.
-    supabase.from("songs").select("id, number, title").order("number"),
+    // Just id/collection/number/title of every song, so the number field can
+    // warn which song a swap would affect before the admin saves.
+    supabase.from("songs").select("id, collection, number, title").order("number"),
     supabase.from("song_attachments").select("id", { count: "exact", head: true }).eq("song_id", id),
   ]);
 
@@ -24,7 +24,9 @@ export default async function EditSongPage({ params }: { params: Promise<{ id: s
       initialSong={song as unknown as Song}
       initialFieldDefs={fieldDefs}
       closeHref={`/songs/${id}`}
-      songNumbers={(numberRows ?? []).map((r) => ({ id: r.id, number: r.number, title: r.title }))}
+      songNumbers={(numberRows ?? [])
+        .filter((r) => r.collection === song.collection)
+        .map((r) => ({ id: r.id, number: r.number, title: r.title }))}
       recordingCount={recordingCount ?? 0}
     />
   );

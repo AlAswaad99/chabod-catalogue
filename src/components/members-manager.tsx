@@ -12,8 +12,11 @@ import type { AllowedUser, MemberRole } from "@/types/song";
 
 type MemberRow = AllowedUser & { telegramLinked: boolean };
 
+const ROLE_BADGE: Record<MemberRole, string> = { member: "Member", leader: "Leader", admin: "Admin" };
+
 const ROLE_OPTIONS: { value: MemberRole; label: string }[] = [
   { value: "member", label: "Member" },
+  { value: "leader", label: "Leader" },
   { value: "admin", label: "Admin" },
 ];
 
@@ -171,7 +174,7 @@ export function MembersManager({
                     </p>
                   </div>
                   <Badge variant={m.role === "admin" ? "role-admin" : "role-member"}>
-                    {m.role === "admin" ? "Admin" : "Member"}
+                    {ROLE_BADGE[m.role]}
                   </Badge>
                 </button>
 
