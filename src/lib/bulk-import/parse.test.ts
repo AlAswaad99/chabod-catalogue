@@ -193,6 +193,21 @@ describe("splitting songs", () => {
     expect(parseBulkImportText("A\n\nwords\n\n\nB\nNo. 2\n\nmore words")).toHaveLength(2);
   });
 
+  it.each([
+    "B\n1. one\ntwo",
+    "26. B\n1. one\ntwo",
+    "B\nአዝ\nrefrain",
+    "Psalm 23: The Shepherd\n\n1. one",
+    "A title that runs on well past sixty characters, which some song titles really do\n\n1. one",
+  ])("splits after two blank lines before %j", (second) => {
+    expect(parseBulkImportText(`A\n\nwords\n\n\n${second}`)).toHaveLength(2);
+  });
+
+  it("keeps a bare chorus line as written when there is no marked chorus to repeat", () => {
+    const [song] = parseBulkImportText("A\nNo. 1\n\n1. v\nአዝ");
+    expect(song.lyrics).toEqual([{ type: "verse", label: "Verse 1", text: "v\nአዝ" }]);
+  });
+
   it("splits on verses numbered from 1 again after two blank lines, not one", () => {
     expect(parseBulkImportText("1. a\n\n2. b")).toHaveLength(1);
     expect(parseBulkImportText("1. a\n\n\n1. b")).toHaveLength(2);

@@ -100,6 +100,10 @@ describe("parseLyricsText", () => {
     ]);
   });
 
+  it("folds an indented response into the part above, however far down", () => {
+    expect(parseLyricsText("1. call\n\n\n    answer")).toEqual([v(1, "call\n\nanswer")]);
+  });
+
   it("reads two blank lines as one part break, not a new song", () => {
     expect(parseLyricsText("1. a\n\n\n2. b")).toEqual([v(1, "a"), v(2, "b")]);
   });

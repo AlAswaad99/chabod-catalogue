@@ -44,8 +44,8 @@ export interface KnownField {
 //    are all indented continues the section above as an indented response,
 //    unless two or more blank lines set it apart.
 //    Songs are separated by a "---" line, or by two or more blank lines when
-//    what follows opens like a song (a title on its own, a header, or verses
-//    numbered from 1 again).
+//    what follows opens like a song: a header, a title on its own line or
+//    running into verse 1 or its chorus, or verses numbered from 1 again.
 //
 // 2. The older 🎤-tag layout ("🎤Key, G" lines above a song), still accepted.
 //
@@ -97,9 +97,17 @@ function opensSong(lines: string[], from: number, current: string[]): boolean {
   const para = lines.slice(from, end).map((l) => l.trim());
   if (readHeader([para])) return true;
   if (FIRST_VERSE.test(para[0]) && current.some((l) => FIRST_VERSE.test(l.trim()))) return true;
+  // A title run straight into its first verse, or into its chorus.
+  if (para.length > 1 && (isTitleLine(para[0]) || NUMBERED_TITLE.test(para[0]))) {
+    if (FIRST_VERSE.test(para[1])) return true;
+    if (para.length > 2 && BARE_CHORUS.test(stripMarker(para[1]))) return true;
+  }
   const next = lines.slice(end).find((l) => l.trim() !== "")?.trim();
   if (para.length !== 1 || next === undefined) return false;
-  return isTitleLine(para[0]) || (NUMBERED_TITLE.test(para[0]) && FIRST_VERSE.test(next));
+  // Any line on its own, long or with a colon too, unless it names a part or a number.
+  const line = para[0];
+  if (NUMBERED_TITLE.test(line)) return FIRST_VERSE.test(next);
+  return !isChorusMarker(line) && partHeading(line) === null && !NUMBER_LINE.test(line);
 }
 
 // Splits raw pasted text into song-sized chunks. A run of 🎤-tagged lines is
@@ -296,7 +304,7 @@ const afterWideGap = new WeakSet<string[]>();
 
 // Splits content into paragraphs (runs of non-blank lines), keeping each
 // line's indentation so indented responses can be recognised.
-function paragraphsOf(lines: string[]): string[][] {
+function paragraphsOf(lines: string[], { markGaps = false } = {}): string[][] {
   const out: string[][] = [];
   let current: string[] = [];
   let blankRun = 0;
@@ -306,7 +314,7 @@ function paragraphsOf(lines: string[]): string[][] {
       current = [];
       blankRun++;
     } else {
-      if (blankRun >= 2 && out.length > 0) afterWideGap.add(current);
+      if (markGaps && blankRun >= 2 && out.length > 0) afterWideGap.add(current);
       blankRun = 0;
       current.push(line.replace(/\s+$/, ""));
     }
@@ -384,10 +392,10 @@ function parseLyrics(paragraphs: string[][]): LyricsSection[] {
   const pieces = paragraphs.flatMap((block) =>
     splitAtParts(block)
       .flatMap(splitIndentedTail)
-      .map((para, i) => ({ para, apart: i === 0 && afterWideGap.has(block) })),
+      .map((para, i) => ({ para, apart: i === 0 && afterWideGap.has(block), within: i > 0 })),
   );
 
-  for (const { para, apart } of pieces) {
+  for (const { para, apart, within } of pieces) {
     // An all-indented paragraph continues the section above (an indented response).
     if (!pending && !apart && lyrics.length > 0 && para.every((l) => /^\s+\S/.test(l))) {
       const prev = lyrics[lyrics.length - 1];
@@ -406,7 +414,10 @@ function parseLyrics(paragraphs: string[][]): LyricsSection[] {
       } else {
         // Bare marker: sing the chorus again here.
         const previous = [...lyrics].reverse().find((s) => s.type === "chorus");
+        const last = lyrics[lyrics.length - 1];
         if (previous) lyrics.push({ ...previous });
+        // Nothing marked to repeat: the line stays where it was written.
+        else if (within && last) lyrics[lyrics.length - 1] = { ...last, text: `${last.text}\n${firstLine}` };
       }
       continue;
     }
@@ -453,7 +464,7 @@ function chorusFromUnnumbered(lyrics: LyricsSection[]): LyricsSection[] {
 
 function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft, "id"> {
   const tags = parseTagLines(raw.tagLines, knownFields);
-  let paragraphs = paragraphsOf(raw.contentLines);
+  let paragraphs = paragraphsOf(raw.contentLines, { markGaps: true });
   const header = readHeader(paragraphs);
 
   const metadataGuesses = [...tags.metadataGuesses];
