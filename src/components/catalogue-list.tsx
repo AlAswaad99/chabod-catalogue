@@ -50,17 +50,20 @@ export function CatalogueList({
   const [tab, setTab] = useState<SongCollection>(
     () => selected?.collection ?? (searchParams.get("tab") === "worship" ? "worship" : "choir"),
   );
-  const [seenSongId, setSeenSongId] = useState(selectedSongId);
-  if (seenSongId !== selectedSongId) {
-    setSeenSongId(selectedSongId);
-    if (selected?.collection) setTab(selected.collection);
-  }
-
   const songs = useMemo(() => allSongs.filter((s) => (s.collection ?? "choir") === tab), [allSongs, tab]);
   const fieldDefs = useMemo(() => fieldsFor(allFieldDefs, tab), [allFieldDefs, tab]);
   const filterOptions = useMemo(() => buildFilterOptions(songs, fieldDefs), [songs, fieldDefs]);
   const [filters, setFilters] = useState<ActiveFilters>(() => readFilters(searchParams, filterOptions));
   const filtering = hasFilters(filters);
+
+  const [seenSongId, setSeenSongId] = useState(selectedSongId);
+  if (seenSongId !== selectedSongId) {
+    setSeenSongId(selectedSongId);
+    if (selected?.collection && selected.collection !== tab) {
+      setTab(selected.collection);
+      setFilters({});
+    }
+  }
 
   const results = useMemo(() => {
     const matches = searchSongs(songs, fieldDefs, activeQuery);
