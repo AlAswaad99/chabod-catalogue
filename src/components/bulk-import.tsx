@@ -1125,7 +1125,9 @@ function DraftEditor({
   const saveLabel = saving
     ? "Saving…"
     : choice === "skip"
-      ? "Leave it as it is"
+      ? forSession
+        ? "Add to the session"
+        : "Leave it as it is"
       : choice === "renumber"
         ? "Renumber"
         : choice === "replace"
