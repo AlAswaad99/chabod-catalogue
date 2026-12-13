@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { realignExtras } from "@/lib/set-lists";
 import type { Json } from "@/types/database";
 import { withStyleDefaults, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
 
@@ -32,12 +33,22 @@ export async function saveDeck(
   if (id) {
     const { error } = await supabase.from("slide_decks").update(row).eq("id", id);
     if (error) return { data: null, error: error.message };
-    // A set list made from this deck follows its title, date and song order.
-    const { data: synced } = await supabase
-      .from("set_lists")
-      .update({ title: row.title, service_date: row.service_date, song_ids: doc.songs.map((s) => s.songId) })
-      .eq("deck_id", id)
-      .select("id");
+    // A set list made from this deck follows its title, date and song order,
+    // and each song keeps its key and note.
+    const songIds = doc.songs.map((s) => s.songId);
+    const { data: linked } = await supabase.from("set_lists").select("song_ids, song_extras").eq("deck_id", id).maybeSingle();
+    const { data: synced } = linked
+      ? await supabase
+          .from("set_lists")
+          .update({
+            title: row.title,
+            service_date: row.service_date,
+            song_ids: songIds,
+            song_extras: realignExtras(linked.song_ids, linked.song_extras, songIds) as unknown as Json,
+          })
+          .eq("deck_id", id)
+          .select("id")
+      : { data: null };
     if (synced?.length) {
       revalidatePath("/admin/sets");
       revalidatePath("/sets", "layout");

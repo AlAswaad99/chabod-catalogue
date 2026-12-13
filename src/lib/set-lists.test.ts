@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatServiceDate, positionInList, splitByDate } from "./set-lists";
+import { formatServiceDate, positionInList, splitByDate, alignedExtras, canEditSetList, realignExtras } from "./set-lists";
 
 describe("splitByDate", () => {
   const lists = [
@@ -40,5 +40,32 @@ describe("formatServiceDate", () => {
     expect(formatServiceDate("2026-12-13", "2026-12-07")).toBe("Sunday 13 Dec");
     expect(formatServiceDate("2027-01-03", "2026-12-07")).toBe("Sunday 3 Jan 2027");
     expect(formatServiceDate(null)).toBe("No date");
+  });
+});
+
+describe("session extras", () => {
+  const g = { key: "G", note: "slow" };
+  const d = { key: "D", note: "" };
+  const none = { key: "", note: "" };
+
+  it("fills in one per song whatever was stored", () => {
+    expect(alignedExtras([g, { key: 3 }], 3)).toEqual([g, none, none]);
+    expect(alignedExtras(null, 1)).toEqual([none]);
+  });
+
+  it("follows songs that are moved, removed or added", () => {
+    expect(realignExtras(["a", "b", "c"], [g, d, none], ["c", "a", "x"])).toEqual([none, g, none]);
+  });
+
+  it("keeps a repeated song's extras in order", () => {
+    expect(realignExtras(["a", "b", "a"], [g, none, d], ["a", "a", "b"])).toEqual([g, d, none]);
+  });
+
+  it("lets leaders edit only their own sessions", () => {
+    const me = { role: "leader", id: "me" };
+    expect(canEditSetList(me, { kind: "worship", created_by: "me" })).toBe(true);
+    expect(canEditSetList(me, { kind: "worship", created_by: "other" })).toBe(false);
+    expect(canEditSetList(me, { kind: "choir", created_by: "me" })).toBe(false);
+    expect(canEditSetList({ role: "admin", id: "a" }, { kind: "choir", created_by: null })).toBe(true);
   });
 });

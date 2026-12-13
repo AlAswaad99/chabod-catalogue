@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
 import { fieldsFor, isEmptyValue } from "@/lib/fields";
 import type { Song } from "@/types/song";
+import { alignedExtras, extraLine } from "@/lib/set-lists";
 
 // GET /api/offline/songs: the whole catalogue (a few hundred songs) with
 // lyrics and details, saved on the device by OfflineSync so songs can be read
@@ -18,10 +19,10 @@ export async function GET() {
     getFieldDefs(),
     supabase
       .from("set_lists")
-      .select("id, title, service_date, song_ids")
+      .select("id, kind, title, service_date, song_ids, song_extras")
       .eq("shared", true)
       .order("service_date", { ascending: false, nullsFirst: true })
-      .limit(12),
+      .limit(20),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -44,7 +45,14 @@ export async function GET() {
     {
       generatedAt: new Date().toISOString(),
       songs,
-      setLists: (lists ?? []).map((l) => ({ id: l.id, title: l.title, serviceDate: l.service_date, songIds: l.song_ids })),
+      setLists: (lists ?? []).map((l) => ({
+        id: l.id,
+        kind: l.kind,
+        title: l.title,
+        serviceDate: l.service_date,
+        songIds: l.song_ids,
+        lines: alignedExtras(l.song_extras, l.song_ids.length).map(extraLine),
+      })),
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

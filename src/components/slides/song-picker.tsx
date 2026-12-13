@@ -7,16 +7,19 @@ import { SearchBar } from "@/components/ui/search-bar";
 import { Button } from "@/components/ui/button";
 import { StickyFooterAction } from "@/components/ui/sticky-footer-action";
 import type { EditorSong } from "@/lib/slides/load";
+import { songLabel } from "@/lib/song-label";
 
 // Full-screen multi-select of catalogue songs to add to the deck.
 export function SongPicker({
   songs,
   inDeck,
+  addedLabel = "In deck",
   onCancel,
   onAdd,
 }: {
   songs: EditorSong[];
   inDeck: Set<string>;
+  addedLabel?: string;
   onCancel: () => void;
   onAdd: (songs: EditorSong[]) => void;
 }) {
@@ -24,7 +27,11 @@ export function SongPicker({
   const [checked, setChecked] = useState<string[]>([]);
   const q = search.trim().toLowerCase();
   const rows = useMemo(
-    () => songs.filter((s) => !q || s.title.toLowerCase().includes(q) || String(s.number).includes(q)),
+    () =>
+      songs.filter(
+        (s) =>
+          !q || s.title.toLowerCase().includes(q) || String(s.number).includes(q) || songLabel(s.collection, s.number).toLowerCase() === q,
+      ),
     [songs, q],
   );
 
@@ -57,9 +64,9 @@ export function SongPicker({
               >
                 {on ? order : null}
               </span>
-              <span className="type-mono shrink-0 text-muted-foreground">{String(song.number).padStart(3, "0")}</span>
+              <span className="type-mono shrink-0 text-muted-foreground">{songLabel(song.collection, song.number)}</span>
               <span className="type-body min-w-0 flex-1 truncate text-ink">{song.title}</span>
-              {inDeck.has(song.id) && <span className="type-meta shrink-0 text-label">In deck</span>}
+              {inDeck.has(song.id) && <span className="type-meta shrink-0 text-label">{addedLabel}</span>}
             </button>
           );
         })}

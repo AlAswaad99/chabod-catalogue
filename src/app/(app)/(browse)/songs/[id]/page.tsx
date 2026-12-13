@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
 import { getFieldDefs } from "@/lib/data";
 import { SongDetailView, type SongNav } from "@/components/song-detail-view";
-import { positionInList, songInListHref } from "@/lib/set-lists";
+import { alignedExtras, extraLine, positionInList, songInListHref } from "@/lib/set-lists";
 import { sortByPart } from "@/lib/voice-parts";
 import { fieldsFor } from "@/lib/fields";
 import { canDeleteSong, canEditSong } from "@/lib/permissions";
@@ -94,7 +94,7 @@ async function loadListNav(
   songId: string,
   i: string | undefined,
 ): Promise<SongNav | null> {
-  const { data: list } = await supabase.from("set_lists").select("id, title, song_ids").eq("id", listId).maybeSingle();
+  const { data: list } = await supabase.from("set_lists").select("id, title, song_ids, song_extras").eq("id", listId).maybeSingle();
   if (!list) return null;
   const hint = i !== undefined && /^\d+$/.test(i) ? Number(i) : null;
   const pos = positionInList(list.song_ids, songId, hint);
@@ -116,7 +116,13 @@ async function loadListNav(
       : null;
   };
   return {
-    list: { id: list.id, title: list.title, index: pos.index, count: pos.count },
+    list: {
+      id: list.id,
+      title: list.title,
+      index: pos.index,
+      count: pos.count,
+      detail: extraLine(alignedExtras(list.song_extras, list.song_ids.length)[pos.index]),
+    },
     prev: link(pos.prev),
     next: link(pos.next),
   };

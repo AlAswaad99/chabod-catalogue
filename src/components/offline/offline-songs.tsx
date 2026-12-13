@@ -98,6 +98,12 @@ export function OfflineSongs() {
     window.scrollTo(0, 0);
   }
 
+  // A song can be in a session twice, with a different key the second time.
+  const sessionLine =
+    song && setList
+      ? [...new Set(setList.songIds.flatMap((id, i) => (id === song.id && setList.lines?.[i] ? [setList.lines[i]] : [])))].join(" / ")
+      : "";
+
   function neighbour(step: 1 | -1): PagerSong | null {
     const at = song ? order.indexOf(song.id) : -1;
     if (at === -1) return null;
@@ -156,6 +162,7 @@ export function OfflineSongs() {
         <div className="space-y-1 border-b border-rule px-5 pb-4">
           <p className="type-mono text-muted-foreground">{songNumberText(song.collection, song.number)}</p>
           <h1 className="type-song-title text-ink">{song.title}</h1>
+          {sessionLine && <p className="type-body text-brand">{sessionLine}</p>}
           {song.details.length > 0 && (
             <p className="type-meta pt-1">{song.details.map((d) => `${d.name}: ${d.value}`).join(" · ")}</p>
           )}
@@ -189,7 +196,10 @@ export function OfflineSongs() {
                 >
                   <span className="type-mono pt-0.5 text-muted-foreground">{i + 1}</span>
                   <span className="type-mono pt-0.5 text-brand">{songLabel(s.collection, s.number)}</span>
-                  <span className="type-list-title truncate text-ink">{s.title}</span>
+                  <span className="min-w-0">
+                    <span className="type-list-title block truncate text-ink">{s.title}</span>
+                    {setList.lines?.[i] && <span className="type-meta block">{setList.lines[i]}</span>}
+                  </span>
                 </button>
               </li>
             ) : null;
@@ -234,7 +244,10 @@ export function OfflineSongs() {
             >
               <ListMusic size={18} className="shrink-0 text-brand" aria-hidden />
               <span className="type-list-title min-w-0 flex-1 truncate text-ink">{l.title}</span>
-              <span className="type-meta shrink-0">{formatServiceDate(l.serviceDate)}</span>
+              <span className="type-meta shrink-0">
+                {l.kind === "worship" ? "Worship · " : ""}
+                {formatServiceDate(l.serviceDate)}
+              </span>
             </button>
           ))}
         </div>

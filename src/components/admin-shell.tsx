@@ -41,7 +41,7 @@ export function AdminShell({
     pathname === "/admin/import" ||
     pathname === "/worship/import" ||
     /^\/admin\/slides\/[^/]+$/.test(pathname) ||
-    /^\/admin\/sets\/[^/]+$/.test(pathname) ||
+    /^\/(admin\/sets|worship\/sessions)\/[^/]+$/.test(pathname) ||
     /^\/sets\/[^/]+\/stage$/.test(pathname);
   const isReadingRoute = pathname.startsWith("/songs/");
 

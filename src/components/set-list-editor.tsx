@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Check, Eye, Plus, Presentation, Trash, X } from "lucide-react";
 import { deleteSetList, makeSlidesForSetList, saveSetList } from "@/lib/actions/set-lists";
-import { localIsoDate, type SetListRow } from "@/lib/set-lists";
+import { alignedExtras, localIsoDate, type SetListKind, type SetListRow, type SongExtra } from "@/lib/set-lists";
+import { songLabel } from "@/lib/song-label";
+import { makeId } from "@/components/lyrics-editor";
 import type { EditorSong } from "@/lib/slides/load";
 import { SongPicker } from "@/components/slides/song-picker";
 import { useToast } from "@/components/ui/toast";
@@ -14,25 +16,36 @@ import { Button } from "@/components/ui/button";
 import { CheckCard } from "@/components/ui/check-card";
 import { StickyFooterAction } from "@/components/ui/sticky-footer-action";
 
-const pad = (n: number) => String(n).padStart(3, "0");
+interface Entry extends SongExtra {
+  uid: string;
+  songId: string;
+}
 
-// Create or edit a set list. A list made from a slide deck takes its songs
-// from the deck, so only its title, date and sharing are edited here.
+// Create or edit a set list, or a worship session (a list with a key and note
+// per song). A list made from a slide deck takes its songs from the deck, so
+// only the rest is edited here.
 export function SetListEditor({
   setList,
+  kind,
   catalogue,
   deckTitle,
+  canMakeSlides,
 }: {
   setList: SetListRow | null;
+  kind: SetListKind;
   catalogue: EditorSong[];
   deckTitle: string | null;
+  canMakeSlides: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [title, setTitle] = useState(setList?.title ?? "");
   const [date, setDate] = useState(setList?.service_date ?? localIsoDate());
   const [shared, setShared] = useState(setList?.shared ?? false);
-  const [songIds, setSongIds] = useState<string[]>(setList?.song_ids ?? []);
+  const [entries, setEntries] = useState<Entry[]>(() => {
+    const ids = setList?.song_ids ?? [];
+    return alignedExtras(setList?.song_extras, ids.length).map((extra, i) => ({ ...extra, uid: makeId(), songId: ids[i] }));
+  });
   const [picking, setPicking] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<null | "save" | "slides" | "delete">(null);
@@ -40,8 +53,11 @@ export function SetListEditor({
   const [error, setError] = useState<string | null>(null);
 
   const fromDeck = !!setList?.deck_id;
+  const worship = kind === "worship";
+  const noun = worship ? "session" : "set list";
+  const listsHref = worship ? "/sets?kind=worship" : "/admin/sets";
   const byId = new Map(catalogue.map((s) => [s.id, s]));
-  const songs = songIds.map((id, index) => ({ index, song: byId.get(id) }));
+  const songIds = entries.map((e) => e.songId);
 
   function touch<T>(set: (v: T) => void) {
     return (v: T) => {
@@ -53,21 +69,33 @@ export function SetListEditor({
 
   function move(index: number, dir: -1 | 1) {
     const to = index + dir;
-    if (to < 0 || to >= songIds.length) return;
-    const next = [...songIds];
+    if (to < 0 || to >= entries.length) return;
+    const next = [...entries];
     [next[index], next[to]] = [next[to], next[index]];
-    touch(setSongIds)(next);
+    touch(setEntries)(next);
+  }
+
+  function setExtra(uid: string, patch: Partial<SongExtra>) {
+    touch(setEntries)(entries.map((e) => (e.uid === uid ? { ...e, ...patch } : e)));
   }
 
   async function save(): Promise<string | null> {
     setError(null);
-    const { data, error: err, warning } = await saveSetList({ id: setList?.id ?? null, title, serviceDate: date, songIds, shared });
+    const { data, error: err, warning } = await saveSetList({
+      id: setList?.id ?? null,
+      kind,
+      title,
+      serviceDate: date,
+      songIds,
+      extras: entries.map(({ key, note }) => ({ key, note })),
+      shared,
+    });
     if (err || !data) {
-      setError(err ?? "Couldn't save the set list.");
+      setError(err ?? `Couldn't save the ${noun}.`);
       return null;
     }
     setDirty(false);
-    showToast(warning ?? (shared && !setList?.announced_at ? "Saved and shared" : "Set list saved"));
+    showToast(warning ?? (shared && !setList?.shared ? "Saved and shared" : `${worship ? "Session" : "Set list"} saved`));
     return data.id;
   }
 
@@ -76,7 +104,7 @@ export function SetListEditor({
     const id = await save();
     setBusy(null);
     if (!id) return;
-    if (!setList) router.replace(`/admin/sets/${id}`);
+    if (!setList) router.replace(worship ? `/worship/sessions/${id}` : `/admin/sets/${id}`);
     else router.refresh();
   }
 
@@ -105,8 +133,8 @@ export function SetListEditor({
       setError(err);
       return;
     }
-    showToast("Set list deleted");
-    router.push("/admin/sets");
+    showToast(worship ? "Session deleted" : "Set list deleted");
+    router.push(listsHref);
   }
 
   if (picking) {
@@ -114,9 +142,11 @@ export function SetListEditor({
       <SongPicker
         songs={catalogue}
         inDeck={new Set(songIds)}
+        addedLabel="Added"
         onCancel={() => setPicking(false)}
         onAdd={(picked) => {
-          touch(setSongIds)([...songIds, ...picked.map((s) => s.id)]);
+          const added = picked.map((s) => ({ uid: makeId(), songId: s.id, key: worship ? (s.key ?? "") : "", note: "" }));
+          touch(setEntries)([...entries, ...added]);
           setPicking(false);
         }}
       />
@@ -125,27 +155,29 @@ export function SetListEditor({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar title={setList ? title.trim() || "Set list" : "New set list"} backHref="/admin/sets" />
+      <TopBar title={setList ? title.trim() || `Edit ${noun}` : `New ${noun}`} backHref={listsHref} />
 
       <div className="w-full flex-1 space-y-8 px-5 py-5 desktop:mx-auto desktop:max-w-[720px]">
         <section className="space-y-3">
-          <TextInput label="Title" value={title} onChange={(e) => touch(setTitle)(e.target.value)} placeholder="e.g. Sunday Service" compact />
+          <TextInput label="Title" value={title} onChange={(e) => touch(setTitle)(e.target.value)} placeholder={worship ? "e.g. Sunday Worship" : "e.g. Sunday Service"} compact />
           <TextInput type="date" label="Date" value={date} onChange={(e) => touch(setDate)(e.target.value)} compact className="w-[180px]" />
           <CheckCard
             checked={shared}
             onChange={touch(setShared)}
             label="Share with members"
             description={
-              setList?.announced_at
-                ? "Members see it under Set lists."
-                : "Members see it under Set lists. Linked members get a Telegram message when it's first shared."
+              worship
+                ? "Everyone sees it under Set lists, Worship. No message is sent."
+                : setList?.announced_at
+                  ? "Members see it under Set lists."
+                  : "Members see it under Set lists. Linked members get a Telegram message when it's first shared."
             }
           />
         </section>
 
         <section className="space-y-3">
           <p className="type-section-label">
-            Songs · {songIds.length}
+            Songs · {entries.length}
           </p>
           {fromDeck && (
             <p className="type-meta">
@@ -153,35 +185,64 @@ export function SetListEditor({
               the deck.
             </p>
           )}
-          {songIds.length === 0 && <p className="type-body text-muted-foreground">No songs yet.</p>}
+          {entries.length === 0 && <p className="type-body text-muted-foreground">No songs yet.</p>}
           <ol className="divide-y divide-rule rounded-md border border-rule empty:hidden">
-            {songs.map(({ index, song }) => (
-              <li key={`${index}-${songIds[index]}`} className="flex items-center gap-2 px-3 py-2">
-                <span className="type-mono w-6 shrink-0 text-muted-foreground">{index + 1}</span>
-                <span className="type-mono shrink-0 text-brand">{song ? pad(song.number) : "—"}</span>
-                <span className="min-w-0 flex-1 truncate text-ink">{song?.title ?? "Deleted song"}</span>
-                {!fromDeck && (
-                  <span className="flex shrink-0 items-center">
-                    <Button variant="icon" icon={ArrowUp} className="size-9" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)} />
-                    <Button
-                      variant="icon"
-                      icon={ArrowDown}
-                      className="size-9"
-                      aria-label="Move down"
-                      disabled={index === songIds.length - 1}
-                      onClick={() => move(index, 1)}
-                    />
-                    <Button
-                      variant="icon"
-                      icon={X}
-                      className="size-9"
-                      aria-label="Remove"
-                      onClick={() => touch(setSongIds)(songIds.filter((_, i) => i !== index))}
-                    />
-                  </span>
-                )}
-              </li>
-            ))}
+            {entries.map((entry, index) => {
+              const song = byId.get(entry.songId);
+              return (
+                <li key={entry.uid} className="space-y-2 px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="type-mono w-6 shrink-0 text-muted-foreground">{index + 1}</span>
+                    <span className="type-mono shrink-0 text-brand">{song ? songLabel(song.collection, song.number) : "—"}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink">{song?.title ?? "Deleted song"}</span>
+                    {!fromDeck && (
+                      <span className="flex shrink-0 items-center">
+                        <Button variant="icon" icon={ArrowUp} className="size-9" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)} />
+                        <Button
+                          variant="icon"
+                          icon={ArrowDown}
+                          className="size-9"
+                          aria-label="Move down"
+                          disabled={index === entries.length - 1}
+                          onClick={() => move(index, 1)}
+                        />
+                        <Button
+                          variant="icon"
+                          icon={X}
+                          className="size-9"
+                          aria-label="Remove"
+                          onClick={() => touch(setEntries)(entries.filter((e) => e.uid !== entry.uid))}
+                        />
+                      </span>
+                    )}
+                  </div>
+                  {worship && (
+                    <div className="flex gap-2 pl-8">
+                      <div className="w-20 shrink-0">
+                        <TextInput
+                          aria-label={`Key for ${song?.title ?? "this song"}`}
+                          placeholder="Key"
+                          value={entry.key}
+                          maxLength={20}
+                          onChange={(e) => setExtra(entry.uid, { key: e.target.value })}
+                          compact
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <TextInput
+                          aria-label={`Note for ${song?.title ?? "this song"}`}
+                          placeholder="Note"
+                          value={entry.note}
+                          maxLength={200}
+                          onChange={(e) => setExtra(entry.uid, { note: e.target.value })}
+                          compact
+                        />
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
           {fromDeck ? (
             <Button variant="secondary" icon={Presentation} href={`/admin/slides/${setList!.deck_id}`}>
@@ -195,8 +256,8 @@ export function SetListEditor({
         </section>
 
         <section className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule pt-4">
-          {!fromDeck && (
-            <Button variant="text" icon={Presentation} onClick={handleMakeSlides} disabled={!!busy || songIds.length === 0}>
+          {!fromDeck && canMakeSlides && (
+            <Button variant="text" icon={Presentation} onClick={handleMakeSlides} disabled={!!busy || entries.length === 0}>
               {busy === "slides" ? "Making slides…" : "Make slides"}
             </Button>
           )}
@@ -208,7 +269,7 @@ export function SetListEditor({
           {setList &&
             (confirmDelete ? (
               <span className="flex items-center gap-3">
-                <span className="type-meta">Delete this set list?</span>
+                <span className="type-meta">Delete this {noun}?</span>
                 <Button variant="text" className="text-danger" onClick={handleDelete} disabled={!!busy}>
                   Delete
                 </Button>
@@ -229,7 +290,7 @@ export function SetListEditor({
       <StickyFooterAction>
         <div className="desktop:mx-auto desktop:max-w-[720px]">
           <Button icon={Check} onClick={handleSave} disabled={!!busy}>
-            {busy === "save" ? "Saving…" : setList ? "Save set list" : "Create set list"}
+            {busy === "save" ? "Saving…" : setList ? `Save ${noun}` : `Create ${noun}`}
           </Button>
         </div>
       </StickyFooterAction>

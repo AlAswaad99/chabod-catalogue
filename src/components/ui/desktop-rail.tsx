@@ -19,7 +19,10 @@ const TOOLS = [
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields" },
 ];
 
-const LEADER_TOOLS = [{ href: "/worship/import", icon: Upload, name: "Import" }];
+const LEADER_TOOLS = [
+  { href: "/sets?kind=worship", icon: ListMusic, name: "Sessions" },
+  { href: "/worship/import", icon: Upload, name: "Import" },
+];
 
 function RailIcon({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
   const { pending } = useLinkStatus();
@@ -81,9 +84,11 @@ export function DesktopRail({
 
       <p className="type-section-label mt-6 px-5 pb-1">{role === "admin" ? "Admin tools" : "Tools"}</p>
       <nav className="space-y-0.5 px-3" aria-label="Tools">
-        {(role === "admin" ? TOOLS : LEADER_TOOLS).map((tool) => (
-          <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href || pathname.startsWith(`${tool.href}/`)} />
-        ))}
+        {(role === "admin" ? TOOLS : LEADER_TOOLS).map((tool) => {
+          const path = tool.href.split("?")[0];
+          const active = pathname === path || pathname.startsWith(`${path}/`);
+          return <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={active} />;
+        })}
       </nav>
 
       <div className="mt-auto space-y-3 border-t border-rule px-4 py-4">

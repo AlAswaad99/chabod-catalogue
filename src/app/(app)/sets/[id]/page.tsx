@@ -3,11 +3,20 @@ import { notFound } from "next/navigation";
 import { MonitorPlay, Pencil } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth";
-import { formatServiceDate, SET_LIST_COLUMNS, songInListHref, type SetListRow } from "@/lib/set-lists";
+import {
+  alignedExtras,
+  canEditSetList,
+  extraLine,
+  formatServiceDate,
+  SET_LIST_COLUMNS,
+  setListEditHref,
+  songInListHref,
+  type SetListRow,
+} from "@/lib/set-lists";
+import { songLabel } from "@/lib/song-label";
+import type { SongCollection } from "@/types/song";
 import { TopBar } from "@/components/ui/top-bar";
 import { Button } from "@/components/ui/button";
-
-const pad = (n: number) => String(n).padStart(3, "0");
 
 // One set list: its songs in order, each opening the live song with
 // previous/next through the list.
@@ -22,18 +31,19 @@ export default async function SetListPage({ params }: { params: Promise<{ id: st
   const list = data as SetListRow;
 
   const { data: songRows } = list.song_ids.length
-    ? await supabase.from("songs").select("id, number, title").in("id", list.song_ids)
-    : { data: [] as { id: string; number: number; title: string }[] };
+    ? await supabase.from("songs").select("id, collection, number, title").in("id", list.song_ids)
+    : { data: [] as { id: string; collection: string; number: number; title: string }[] };
   const byId = new Map((songRows ?? []).map((s) => [s.id, s]));
-  const items = list.song_ids.map((songId, index) => ({ index, song: byId.get(songId) }));
+  const extras = alignedExtras(list.song_extras, list.song_ids.length);
+  const items = list.song_ids.map((songId, index) => ({ index, song: byId.get(songId), detail: extraLine(extras[index]) }));
 
   return (
     <div>
       <TopBar
-        backHref="/sets"
+        backHref={list.kind === "worship" ? "/sets?kind=worship" : "/sets"}
         right={
-          user?.isAdmin ? (
-            <Button variant="icon" icon={Pencil} href={`/admin/sets/${list.id}`} aria-label="Edit set list" />
+          canEditSetList(user, list) ? (
+            <Button variant="icon" icon={Pencil} href={setListEditHref(list)} aria-label="Edit set list" />
           ) : undefined
         }
       />
@@ -41,7 +51,7 @@ export default async function SetListPage({ params }: { params: Promise<{ id: st
         <div className="space-y-1">
           <p className="type-mono text-muted-foreground">{formatServiceDate(list.service_date)}</p>
           <h1 className="type-song-title text-ink">{list.title}</h1>
-          {!list.shared && <p className="type-meta text-brand">Not shared with members yet.</p>}
+          {!list.shared && <p className="type-meta text-brand">Not shared yet.</p>}
         </div>
 
         {items.length > 0 && (
@@ -51,7 +61,7 @@ export default async function SetListPage({ params }: { params: Promise<{ id: st
         )}
 
         <ol className="border-t border-rule">
-          {items.map(({ index, song }) =>
+          {items.map(({ index, song, detail }) =>
             song ? (
               <li key={index}>
                 <Link
@@ -59,8 +69,11 @@ export default async function SetListPage({ params }: { params: Promise<{ id: st
                   className="grid grid-cols-[28px_52px_1fr] items-baseline gap-2 border-b border-rule py-3 hover:bg-surface"
                 >
                   <span className="type-mono text-muted-foreground">{index + 1}</span>
-                  <span className="type-mono text-brand">{pad(song.number)}</span>
-                  <span className="type-list-title truncate text-ink">{song.title}</span>
+                  <span className="type-mono text-brand">{songLabel(song.collection as SongCollection, song.number)}</span>
+                  <span className="min-w-0">
+                    <span className="type-list-title block truncate text-ink">{song.title}</span>
+                    {detail && <span className="type-meta block">{detail}</span>}
+                  </span>
                 </Link>
               </li>
             ) : null,

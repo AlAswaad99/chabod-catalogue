@@ -14,6 +14,8 @@ export interface StageSong {
   number: number;
   title: string;
   lyrics: LyricsSection[];
+  /** The session's key and note for this song. */
+  detail?: string;
 }
 
 const SECTION_LABEL: Partial<Record<LyricsSectionType, string>> = {
@@ -129,6 +131,7 @@ export function StageView({ songs, exitHref, onExit }: { songs: StageSong[]; exi
       <div className="flex h-12 shrink-0 items-center gap-3 px-4 text-muted-foreground">
         <p className="type-meta min-w-0 flex-1 truncate">
           {song ? `${songNumberText(song.collection, song.number)} · ${song.title}` : "End"}
+          {song?.detail ? ` · ${song.detail}` : ""}
           {songs.length > 1 && song ? ` · song ${(screen as { song: number }).song + 1} of ${songs.length}` : ""}
         </p>
         <span className="type-mono shrink-0">
@@ -153,6 +156,7 @@ export function StageView({ songs, exitHref, onExit }: { songs: StageSong[]; exi
             <>
               <p className="type-mono text-[0.35em] text-brand">{songNumberText(songs[screen.song].collection, screen.number)}</p>
               <p className="font-bold">{screen.title}</p>
+              {songs[screen.song].detail && <p className="text-[0.35em] text-muted-foreground">{songs[screen.song].detail}</p>}
             </>
           )}
           {screen.kind === "lyrics" && (

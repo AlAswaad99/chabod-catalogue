@@ -24,7 +24,10 @@ const TOOLS = [
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields", subline: "Metadata cleanup" },
 ];
 
-const LEADER_TOOLS = [{ href: "/worship/import", icon: Upload, name: "Import", subline: "Paste worship songs" }];
+const LEADER_TOOLS = [
+  { href: "/sets?kind=worship", icon: ListMusic, name: "Sessions", subline: "Plan the worship" },
+  { href: "/worship/import", icon: Upload, name: "Import", subline: "Paste worship songs" },
+];
 
 function PendingSpinner() {
   const { pending } = useLinkStatus();
@@ -64,11 +67,13 @@ export function MoreSheet({ role, open, onClose }: MoreSheetProps) {
           <DrawerDescription className="sr-only">Tools, appearance and sign out.</DrawerDescription>
         </DrawerHeader>
 
-        <div className={`grid gap-px border-y border-rule bg-rule ${role === "admin" ? "grid-cols-2" : "grid-cols-1"}`}>
+        <div className="grid grid-cols-2 gap-px border-y border-rule bg-rule">
           {(role === "admin" ? TOOLS : LEADER_TOOLS).map((tool) => (
             <Link
               key={tool.href}
               href={tool.href}
+              // The sheet closes on a path change; a link to this same page needs closing by hand.
+              onClick={() => tool.href.split("?")[0] === pathname && onClose()}
               className="relative space-y-1 bg-popover p-4 transition-colors active:bg-secondary"
             >
               <tool.icon size={22} strokeWidth={1.75} className="text-brand" aria-hidden />

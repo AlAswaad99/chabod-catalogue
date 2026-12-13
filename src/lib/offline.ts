@@ -19,6 +19,10 @@ export interface OfflineSong {
 
 export interface OfflineSetList {
   id: string;
+  /** Both missing in copies saved before worship sessions existed. */
+  kind?: "choir" | "worship";
+  /** Key and note per song, aligned with songIds. */
+  lines?: string[];
   title: string;
   serviceDate: string | null;
   songIds: string[];

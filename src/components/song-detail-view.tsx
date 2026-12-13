@@ -32,7 +32,8 @@ export interface NavSong {
 
 /** Previous/next song: through the set list it was opened from, else in catalogue order. */
 export interface SongNav {
-  list: { id: string; title: string; index: number; count: number } | null;
+  /** `detail` is the session's key and note for this song. */
+  list: { id: string; title: string; index: number; count: number; detail?: string } | null;
   prev: NavSong | null;
   next: NavSong | null;
 }
@@ -64,7 +65,7 @@ export function SongDetailView({
   const pager = <SongPager prev={nav?.prev ?? null} next={nav?.next ?? null} label={nav?.list ? "Set list" : undefined} />;
   const stageView = stage && (
     <StageView
-      songs={[{ id: song.id, collection: song.collection, number: song.number, title: song.title, lyrics: song.lyrics }]}
+      songs={[{ id: song.id, collection: song.collection, number: song.number, title: song.title, lyrics: song.lyrics, detail: nav?.list?.detail }]}
       onExit={() => setStage(false)}
     />
   );
@@ -178,6 +179,7 @@ export function SongDetailView({
             <div className="space-y-1 border-b border-rule px-5 pb-4 desktop:px-0">
               <p className="type-mono text-muted-foreground">{songNumberText(song.collection, song.number)}</p>
               <h1 className="type-song-title text-ink">{song.title}</h1>
+              {nav?.list?.detail && <p className="type-body text-brand">{nav.list.detail}</p>}
             </div>
 
             {metaFields.length > 0 && (

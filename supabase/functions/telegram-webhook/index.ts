@@ -124,6 +124,7 @@ async function nextSetList(chatId: number) {
   const { data: upcoming } = await supabase
     .from("set_lists")
     .select("id, title, service_date, song_ids")
+    .eq("kind", "choir")
     .eq("shared", true)
     .gte("service_date", since)
     .order("service_date")
@@ -133,6 +134,7 @@ async function nextSetList(chatId: number) {
     const { data: latest } = await supabase
       .from("set_lists")
       .select("id, title, service_date, song_ids")
+      .eq("kind", "choir")
       .eq("shared", true)
       .order("updated_at", { ascending: false })
       .limit(1);

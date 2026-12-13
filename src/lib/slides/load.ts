@@ -1,10 +1,14 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { LyricsSection } from "@/types/song";
+import type { LyricsSection, SongCollection } from "@/types/song";
 import type { DeckStyle } from "./types";
 
 export interface EditorSong {
   id: string;
+  /** Choir when omitted. */
+  collection?: SongCollection;
+  /** The song's own Key detail, to start a session entry with. */
+  key?: string;
   number: number;
   title: string;
   lyrics: LyricsSection[];

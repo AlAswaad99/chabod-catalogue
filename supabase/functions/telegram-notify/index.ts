@@ -32,10 +32,11 @@ Deno.serve(async (req) => {
 
   const { data: list } = await supabase
     .from("set_lists")
-    .select("id, title, service_date, song_ids, shared")
+    .select("id, kind, title, service_date, song_ids, shared")
     .eq("id", setListId)
     .maybeSingle();
   if (!list || !list.shared) return json({ error: "set list not found or not shared" }, 404);
+  if (list.kind === "worship") return json({ queued: 0 });
 
   const { data: songRows } = list.song_ids.length
     ? await supabase.from("songs").select("id, number, title").in("id", list.song_ids)

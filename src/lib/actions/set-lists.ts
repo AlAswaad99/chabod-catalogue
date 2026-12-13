@@ -5,14 +5,17 @@ import { createClient } from "@/lib/supabase/server";
 import { addSongs, emptyDeck, newSongEntry, todayIso } from "@/lib/slides/deck-model";
 import type { DeckDoc } from "@/lib/slides/types";
 import type { LyricsSection } from "@/types/song";
+import type { Json } from "@/types/database";
+import { alignedExtras, realignExtras, type SetListKind, type SongExtra } from "@/lib/set-lists";
 import { saveDeck } from "./slide-decks";
 
-// Set lists (migration 20261208000000). Writes are admin-only by RLS; members
-// can read shared lists.
+// Set lists. Admins write any of them and leaders their own worship sessions
+// (RLS); everyone signed in can read shared ones.
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 function revalidateSetLists() {
+  revalidatePath("/worship", "layout");
   revalidatePath("/admin/sets");
   revalidatePath("/sets", "layout");
 }
@@ -26,6 +29,7 @@ async function announceIfFirstShare(supabase: Supabase, id: string): Promise<str
     .from("set_lists")
     .update({ announced_at: new Date().toISOString() })
     .eq("id", id)
+    .eq("kind", "choir") // Worship sessions are never announced.
     .eq("shared", true)
     .is("announced_at", null)
     .select("id");
@@ -60,6 +64,10 @@ async function callNotify(supabase: Supabase, id: string): Promise<string | null
 
 export interface SaveSetListInput {
   id: string | null;
+  /** New lists only; choir when omitted. */
+  kind?: SetListKind;
+  /** Key and note per song, aligned with songIds. */
+  extras?: SongExtra[];
   title: string;
   /** yyyy-mm-dd or "". */
   serviceDate: string;
@@ -72,28 +80,45 @@ export async function saveSetList(
   input: SaveSetListInput,
 ): Promise<{ data: { id: string } | null; error: string | null; warning?: string | null }> {
   const supabase = await createClient();
+  const extras = alignedExtras(input.extras, input.songIds.length);
   const row = {
-    title: input.title.trim() || "Set list",
+    title: input.title.trim() || (input.kind === "worship" ? "Worship" : "Set list"),
     service_date: input.serviceDate || null,
     shared: input.shared,
   };
 
   let id = input.id;
   if (id) {
-    const { data: existing, error: readErr } = await supabase.from("set_lists").select("deck_id").eq("id", id).single();
-    if (readErr || !existing) return { data: null, error: readErr?.message ?? "Set list not found." };
-    const { error } = await supabase
+    const { data: existing, error: readErr } = await supabase
       .from("set_lists")
-      .update(existing.deck_id ? row : { ...row, song_ids: input.songIds })
-      .eq("id", id);
+      .select("deck_id, song_ids")
+      .eq("id", id)
+      .single();
+    if (readErr || !existing) return { data: null, error: readErr?.message ?? "Set list not found." };
+    // A deck sets its list's songs, so the keys and notes follow the deck's order.
+    const songs = existing.deck_id
+      ? { song_extras: realignExtras(input.songIds, extras, existing.song_ids) as unknown as Json }
+      : { song_ids: input.songIds, song_extras: extras as unknown as Json };
+    const { data: updated, error } = await supabase
+      .from("set_lists")
+      .update({ ...row, ...songs })
+      .eq("id", id)
+      .select("id");
     if (error) return { data: null, error: error.message };
+    if (!updated?.length) return { data: null, error: "You can't change this set list." };
   } else {
     const {
       data: { user },
     } = await supabase.auth.getUser();
     const { data, error } = await supabase
       .from("set_lists")
-      .insert({ ...row, song_ids: input.songIds, created_by: user?.id ?? null })
+      .insert({
+        ...row,
+        kind: input.kind ?? "choir",
+        song_ids: input.songIds,
+        song_extras: extras as unknown as Json,
+        created_by: user?.id ?? null,
+      })
       .select("id")
       .single();
     if (error || !data) return { data: null, error: error?.message ?? "Couldn't save the set list." };
@@ -107,9 +132,12 @@ export async function saveSetList(
 
 export async function deleteSetList(id: string): Promise<{ error: string | null }> {
   const supabase = await createClient();
-  const { error } = await supabase.from("set_lists").delete().eq("id", id);
-  if (!error) revalidateSetLists();
-  return { error: error?.message ?? null };
+  // A delete the database doesn't allow removes no rows and raises no error.
+  const { data, error } = await supabase.from("set_lists").delete().eq("id", id).select("id");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: "You can't delete this set list." };
+  revalidateSetLists();
+  return { error: null };
 }
 
 // The deck editor's "Share with members" switch: creates the deck's set list
@@ -126,11 +154,16 @@ export async function setDeckShared(
     song_ids: doc.songs.map((s) => s.songId),
     shared,
   };
-  const { data: existing } = await supabase.from("set_lists").select("id").eq("deck_id", deckId).maybeSingle();
+  const { data: existing } = await supabase
+    .from("set_lists")
+    .select("id, song_ids, song_extras")
+    .eq("deck_id", deckId)
+    .maybeSingle();
 
   let id: string;
   if (existing) {
-    const { error } = await supabase.from("set_lists").update(fields).eq("id", existing.id);
+    const song_extras = realignExtras(existing.song_ids, existing.song_extras, fields.song_ids) as unknown as Json;
+    const { error } = await supabase.from("set_lists").update({ ...fields, song_extras }).eq("id", existing.id);
     if (error) return { data: null, error: error.message };
     id = existing.id;
   } else {
