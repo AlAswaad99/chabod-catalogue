@@ -122,6 +122,19 @@ Add the first worship song or session only after all three.
 
 ---
 
+## Changes after first use
+
+These replace the decisions above where they differ.
+
+- **Worship songs are hidden.** No catalogue tab; they're also left out of catalogue search, the jump-to menu, the offline song list and the bot's word search. Members reach them through shared sessions. Leaders and admins manage them on `/worship/songs`. This is only about discovery: the database still lets any listed person read them.
+- **Choir songs can link to sessions.** A session lists the choir songs that point to it (`set_lists.linked_song_ids`), set in the session editor. The link shows on the song page, the offline copy and the bot's `/song` reply, once the session is shared.
+- **Paste from Telegram inside a session.** The songs are imported and added to it. A strong match (shared lyric line) adds the saved song instead of a copy; a title-only match still imports as new unless you choose otherwise.
+- **Telegram.** The sign-in code copies on tap and has a copy button. Other messages are formatted, not copiable. `/worship` lists each song with a command that sends its lyrics.
+
+Ship order: apply the migration, push, then deploy `telegram-send-sms`, `telegram-webhook` and `telegram-notify`. Then request one sign-in code to confirm sign-in still works.
+
+---
+
 ## Choices made while planning
 
 These weren't discussed; change any that are wrong.

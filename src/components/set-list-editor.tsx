@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Check, Eye, Link2, Plus, Presentation, Trash, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ClipboardPaste, Eye, Link2, Plus, Presentation, Trash, X } from "lucide-react";
 import { deleteSetList, makeSlidesForSetList, saveSetList } from "@/lib/actions/set-lists";
 import { alignedExtras, localIsoDate, type SetListKind, type SetListRow, type SongExtra } from "@/lib/set-lists";
 import { songLabel } from "@/lib/song-label";
 import { makeId } from "@/components/lyrics-editor";
 import type { EditorSong } from "@/lib/slides/load";
 import { SongPicker } from "@/components/slides/song-picker";
+import { BulkImport, type ImportedSong } from "@/components/bulk-import";
+import type { CatalogueSong } from "@/lib/bulk-import/match";
+import type { MetadataFieldDefinition } from "@/types/song";
 import { useToast } from "@/components/ui/toast";
 import { TopBar } from "@/components/ui/top-bar";
 import { TextInput } from "@/components/ui/text-input";
@@ -30,6 +33,7 @@ export function SetListEditor({
   catalogue,
   deckTitle,
   slidesPath,
+  importData,
 }: {
   setList: SetListRow | null;
   kind: SetListKind;
@@ -37,6 +41,8 @@ export function SetListEditor({
   deckTitle: string | null;
   /** Where this person edits slide decks. */
   slidesPath: "/admin/slides" | "/worship/slides";
+  /** Sessions only: what pasting songs from Telegram needs. */
+  importData?: { fieldDefs: MetadataFieldDefinition[]; catalogue: CatalogueSong[]; isAdmin: boolean };
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -49,6 +55,9 @@ export function SetListEditor({
   });
   const [picking, setPicking] = useState<null | "songs" | "links">(null);
   const [linked, setLinked] = useState<string[]>(setList?.linked_song_ids ?? []);
+  const [pasting, setPasting] = useState(false);
+  // Songs just pasted, in case the reloaded catalogue isn't here yet.
+  const [pasted, setPasted] = useState<ImportedSong[]>([]);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<null | "save" | "slides" | "delete">(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -58,7 +67,10 @@ export function SetListEditor({
   const worship = kind === "worship";
   const noun = worship ? "session" : "set list";
   const listsHref = worship ? "/sets?kind=worship" : "/admin/sets";
-  const byId = new Map(catalogue.map((s) => [s.id, s]));
+  const byId = new Map<string, Pick<EditorSong, "collection" | "number" | "title" | "key">>([
+    ...pasted.map((s) => [s.id, s] as const),
+    ...catalogue.map((s) => [s.id, s] as const),
+  ]);
   const songIds = entries.map((e) => e.songId);
 
   function touch<T>(set: (v: T) => void) {
@@ -138,6 +150,20 @@ export function SetListEditor({
     }
     showToast(worship ? "Session deleted" : "Set list deleted");
     router.push(listsHref);
+  }
+
+  function addPasted(songs: ImportedSong[]) {
+    setPasting(false);
+    const added = songs
+      .filter((s) => !songIds.includes(s.id))
+      .map((s) => ({ uid: makeId(), songId: s.id, key: s.key || (byId.get(s.id)?.key ?? ""), note: "" }));
+    if (added.length === 0) return;
+    setPasted([...pasted, ...songs]);
+    touch(setEntries)([...entries, ...added]);
+  }
+
+  if (pasting && importData) {
+    return <BulkImport {...importData} initialCollection="worship" session={{ onDone: addPasted }} />;
   }
 
   if (picking === "links") {
@@ -269,9 +295,16 @@ export function SetListEditor({
               Open the slides
             </Button>
           ) : (
-            <Button variant="secondary" icon={Plus} onClick={() => setPicking("songs")}>
-              Add songs
-            </Button>
+            <>
+              <Button variant="secondary" icon={Plus} onClick={() => setPicking("songs")}>
+                Add songs
+              </Button>
+              {importData && (
+                <Button variant="secondary" icon={ClipboardPaste} onClick={() => setPasting(true)}>
+                  Paste from Telegram
+                </Button>
+              )}
+            </>
           )}
         </section>
 

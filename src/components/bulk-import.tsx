@@ -381,11 +381,22 @@ function DetailsEditor({
 
 // ───────────────────────── main component ─────────────────────────
 
+/** A song saved or picked while pasting into a session. */
+export interface ImportedSong {
+  id: string;
+  collection: SongCollection;
+  number: number;
+  title: string;
+  /** The pasted "Key:" line, if any. */
+  key: string;
+}
+
 export function BulkImport({
   fieldDefs: allFieldDefs,
   catalogue,
   initialCollection,
   isAdmin,
+  session,
 }: {
   fieldDefs: MetadataFieldDefinition[];
   /** Both collections. */
@@ -393,6 +404,8 @@ export function BulkImport({
   initialCollection: SongCollection;
   /** Admins pick the collection and numbers, and create fields. */
   isAdmin: boolean;
+  /** Pasting from inside a session: hands the songs back instead of leaving. */
+  session?: { onDone: (songs: ImportedSong[]) => void };
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -417,6 +430,8 @@ export function BulkImport({
   const inCollection = (songs: SongNumber[]) => songs.filter((s) => s.collection === collection);
   const nextNumberIn = (songs: SongNumber[]) => Math.max(0, ...inCollection(songs).map((s) => s.number)) + 1;
 
+  // Kept in a ref: Save all finishes several drafts between renders.
+  const savedRef = useRef(new Map<string, ImportedSong>());
   const entriesRef = useRef(entries);
   useEffect(() => {
     entriesRef.current = entries;
@@ -557,7 +572,8 @@ export function BulkImport({
     if (!entry.match || !song) return "new";
     const same = song.collection === collection;
     if (entry.choice && allowedChoices(same, isAdmin).includes(entry.choice)) return entry.choice;
-    return defaultChoice(entry.match, numberOf(entry.draft.numberInput), song.number, same);
+    // For a session a saved song is used as it is, never renumbered unasked.
+    return defaultChoice(entry.match, session ? null : numberOf(entry.draft.numberInput), song.number, same);
   }
 
   // ── numbering ──
@@ -698,15 +714,37 @@ export function BulkImport({
     return true;
   }
 
+  // In the order they were pasted.
+  function savedSongs(): ImportedSong[] {
+    const order = entriesRef.current.map((e) => e.key);
+    const at = (key: string) => (order.indexOf(key) + 1 || order.length + 1);
+    return [...savedRef.current].sort(([a], [b]) => at(a) - at(b)).map(([, song]) => song);
+  }
+
   function finish(entry: Entry, status: Extract<EntryStatus, { kind: "saved" }>, toast: string | null) {
     const key = entry.key;
     const id = status.id;
     patchEntry(key, { saving: false, status });
     if (toast) showToast(toast);
 
+    if (session) {
+      const existing = songNumbersRef.current.find((s) => s.id === id);
+      const detail = entry.draft.details.find((d) => d.fieldName.toLowerCase() === "key");
+      savedRef.current.set(key, {
+        id,
+        collection: status.collection,
+        number: status.number,
+        title: existing?.title ?? entry.draft.title.trim(),
+        key: detail?.value.trim() ?? "",
+      });
+      // Back to the session once nothing is left to do.
+      const left = entriesRef.current.filter((e) => e.status.kind === "pending" && !savedRef.current.has(e.key));
+      if (left.length === 0) return session.onDone(savedSongs());
+    }
+
     // A single-song import is done — go read it. Otherwise move to the next draft.
     const remainingPending = entriesRef.current.filter((e) => e.key !== key && e.status.kind === "pending");
-    if (entriesRef.current.length === 1) {
+    if (!session && entriesRef.current.length === 1) {
       router.push(`/songs/${id}`);
     } else if (remainingPending.length > 0) {
       const nextIndex = entriesRef.current.findIndex((e) => e.key === remainingPending[0].key);
@@ -731,7 +769,7 @@ export function BulkImport({
 
   const pasteNode = (
     <div className="flex h-full flex-col gap-3">
-      {isAdmin && (
+      {isAdmin && !session && (
         <SegmentedControl
           aria-label="Save into"
           value={collection}
@@ -744,7 +782,7 @@ export function BulkImport({
       )}
       <p className="type-meta">
         Paste one or more songs laid out like the template, or copied straight from a Telegram chat. The editor updates as you type. Songs already in the
-        catalogue are marked, so you can skip them{isAdmin ? ", renumber them" : ""} or replace their lyrics.
+        catalogue are marked, {session ? "and the saved one goes into the session instead of a copy." : `so you can skip them${isAdmin ? ", renumber them" : ""} or replace their lyrics.`}
       </p>
       <ImportTemplate
         nextNumber={isAdmin ? nextNumberIn(songNumbers) : null}
@@ -832,7 +870,8 @@ export function BulkImport({
             <Check size={16} strokeWidth={2.4} className="mr-1.5 inline text-label" aria-hidden />
             {current.status.message}
           </p>
-          <div className="flex items-center gap-5">
+          {/* Leaving would lose the session being edited. */}
+          <div className={session ? "hidden" : "flex items-center gap-5"}>
             <Button href={`/songs/${current.status.id}`} variant="text">
               Open song
             </Button>
@@ -869,6 +908,7 @@ export function BulkImport({
           songNumbers={inCollection(songNumbers)}
           choice={choiceFor(current)}
           onChoice={(choice) => patchEntry(current.key, { choice, error: null })}
+          forSession={!!session}
           nextNumber={nextNumberIn(songNumbers)}
           canMergeNext={currentIndex < entries.length - 1 && entries[currentIndex + 1].status.kind === "pending"}
           onPatch={(patch) => patchDraft(current.key, patch)}
@@ -892,7 +932,11 @@ export function BulkImport({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar title={collection === "worship" ? "Import worship songs" : "Import lyrics"} backHref={catalogueHref} />
+      {session ? (
+        <TopBar title="Paste songs" onBack={() => session.onDone(savedSongs())} />
+      ) : (
+        <TopBar title={collection === "worship" ? "Import worship songs" : "Import lyrics"} backHref={catalogueHref} />
+      )}
 
       {hasText && (
         <div className="px-5 pb-3 pt-3 tablet:hidden">
@@ -924,11 +968,17 @@ export function BulkImport({
           </Button>
         ) : pending.length > 0 ? (
           <Button icon={Check} onClick={handleSaveAll} disabled={entries.some((e) => e.saving)}>
-            {pending.length === 1 ? "Save the song" : `Save all ${pending.length} remaining`}
+            {session
+              ? pending.length === 1
+                ? "Add the song to the session"
+                : `Add all ${pending.length} to the session`
+              : pending.length === 1
+                ? "Save the song"
+                : `Save all ${pending.length} remaining`}
           </Button>
         ) : (
-          <Button variant="secondary" onClick={() => router.push(catalogueHref)}>
-            {collection === "worship" ? "Done · back to worship songs" : "Done · back to catalogue"}
+          <Button variant="secondary" onClick={() => (session ? session.onDone(savedSongs()) : router.push(catalogueHref))}>
+            {session ? "Done · back to the session" : collection === "worship" ? "Done · back to worship songs" : "Done · back to catalogue"}
           </Button>
         )}
       </StickyFooterAction>
@@ -953,8 +1003,10 @@ function MatchPanel({
   choice,
   into,
   isAdmin,
+  forSession,
   onChoice,
 }: {
+  forSession: boolean;
   match: SongMatch;
   song: SongNumber;
   pastedNumber: number | null;
@@ -967,14 +1019,14 @@ function MatchPanel({
   const same = song.collection === into;
   const otherNumber = same && pastedNumber !== null && pastedNumber !== song.number;
   const labels: Record<MatchChoice, string> = {
-    skip: "Skip",
+    skip: forSession ? "Use that one" : "Skip",
     renumber: otherNumber ? `Give it ${songNumberText(into, pastedNumber!)}` : "Give it a number",
     replace: "Replace its lyrics",
     new: "Import as new",
   };
   const options = allowedChoices(same, isAdmin).map((value) => ({ value, label: labels[value] }));
   const explain: Record<MatchChoice, string> = {
-    skip: "Leaves the catalogue song as it is.",
+    skip: forSession ? "Adds the saved song to the session, unchanged." : "Leaves the catalogue song as it is.",
     renumber: "Moves the catalogue song to the number below. Its title, details and lyrics stay.",
     replace: `Puts the lyrics below into the catalogue song${otherNumber ? ` and gives it ${songNumberText(into, pastedNumber!)}` : ""}. Its title and details stay.`,
     new: same ? "Adds this as a separate song." : `Adds a separate ${into} song; the ${song.collection} song stays as it is.`,
@@ -1017,7 +1069,9 @@ function DraftEditor({
   onDiscard,
   onUsePasted,
   onKeepEdits,
+  forSession,
 }: {
+  forSession: boolean;
   entry: Entry;
   index: number;
   count: number;
@@ -1103,6 +1157,7 @@ function DraftEditor({
           match={entry.match}
           song={matched}
           pastedNumber={n}
+          forSession={forSession}
           into={collection}
           isAdmin={isAdmin}
           choice={choice}
