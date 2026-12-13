@@ -110,6 +110,18 @@ Every policy that lists `('admin', 'member')` today must include `leader`, or le
 
 ---
 
+## Shipping
+
+Steps 1–6 go out together, in this order:
+
+1. Apply the migrations (`npx supabase db push --linked`).
+2. Push the app.
+3. Deploy `telegram-webhook` and `telegram-notify`.
+
+Add the first worship song or session only after all three.
+
+---
+
 ## Choices made while planning
 
 These weren't discussed; change any that are wrong.

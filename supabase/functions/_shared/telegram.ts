@@ -1,4 +1,5 @@
 // Helpers shared by the Telegram edge functions.
+import { type Collection, songLabel } from "./format.ts";
 
 export const TELEGRAM_BOT_TOKEN = Deno.env.get("telegram_bot_token") ?? "";
 export const APP_URL = (Deno.env.get("app_url") ?? "https://chabod-catalogue.vercel.app").replace(/\/$/, "");
@@ -9,8 +10,6 @@ export const MESSAGE_LIMIT = 3800;
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
-
-export const pad3 = (n: number) => String(n).padStart(3, "0");
 
 export type SendResult = { ok: true } | { ok: false; status: number };
 
@@ -92,8 +91,15 @@ interface Section {
 const HEADINGS: Record<string, string> = { chorus: "አዝ", intro: "Intro", bridge: "Bridge", outro: "Outro" };
 
 // A song as one or more HTML messages, split between sections to stay under the limit.
-export function songMessages(song: { id: string; number: number; title: string; lyrics: Section[] }): string[] {
-  const header = `<b>No. ${pad3(song.number)} · ${escapeHtml(song.title)}</b>`;
+export function songMessages(song: {
+  id: string;
+  collection?: Collection;
+  number: number;
+  title: string;
+  lyrics: Section[];
+}): string[] {
+  const number = song.collection === "worship" ? songLabel("worship", song.number) : `No. ${songLabel("choir", song.number)}`;
+  const header = `<b>${number} · ${escapeHtml(song.title)}</b>`;
   const footer = `${APP_URL}/songs/${song.id}`;
   const blocks: string[] = [];
   let verse = 0;
@@ -125,14 +131,18 @@ export function songMessages(song: { id: string; number: number; title: string; 
   return messages;
 }
 
-// "Set list" message: the songs in order with links, for /set and announcements.
+// "Set list" message: the songs in order with links, for /set, /worship and
+// announcements. `line` is a session's key and note for the song.
 export function setListMessage(
   list: { id: string; title: string; service_date: string | null },
-  songs: { number: number; title: string }[],
+  songs: { collection?: Collection; number: number; title: string; line?: string }[],
   heading: string,
 ): string {
   const date = formatServiceDate(list.service_date);
-  const lines = songs.map((s, i) => `${i + 1}. ${pad3(s.number)} · ${escapeHtml(s.title)}`);
+  const lines = songs.map((s, i) => {
+    const entry = `${i + 1}. ${songLabel(s.collection, s.number)} · ${escapeHtml(s.title)}`;
+    return s.line ? `${entry}\n    <i>${escapeHtml(s.line)}</i>` : entry;
+  });
   return [
     `<b>${escapeHtml(heading)}</b>`,
     `${escapeHtml(list.title)}${date ? ` · ${date}` : ""}`,

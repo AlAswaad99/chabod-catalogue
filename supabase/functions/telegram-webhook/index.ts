@@ -5,20 +5,21 @@
 // "request contact" button (proving the sender owns it); a shared contact
 // links phone_number -> telegram_chat_id if the phone is on the allowlist.
 //
-// Linked members: /song <number or words> sends the lyrics, /set the next
-// shared set list, /stop and /start turn set-list announcements off and on.
-// A plain message is read as /song.
+// Linked members: /song <number, W-number or words> sends the lyrics, /set the
+// next shared choir set list, /worship the next shared worship session, /stop
+// and /start turn set-list announcements off and on. A plain message is read
+// as /song.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   APP_URL,
   escapeHtml,
   foldForSearch,
-  pad3,
   sendMessage,
   setListMessage,
   songMessages,
 } from "../_shared/telegram.ts";
 import { isLatinQuery, looseMatch } from "../_shared/translit.ts";
+import { type Collection, extraLine, parseNumberQuery, songLabel } from "../_shared/format.ts";
 
 const TELEGRAM_WEBHOOK_SECRET = Deno.env.get("telegram_webhook_secret") ?? "";
 
@@ -41,8 +42,10 @@ const SHARE_KEYBOARD = {
 const HELP = [
   "<b>What I can do</b>",
   "/song 22 — the lyrics of song No. 22",
+  "/song W3 — the lyrics of worship song W3",
   "/song words — find a song by its title or lyrics, in Ge'ez or Latin letters (kabod yihonal)",
   "/set — the next set list",
+  "/worship — the next worship session, with keys",
   "/stop — stop set-list announcements",
   "/start — turn them back on",
   "",
@@ -53,6 +56,7 @@ const HELP = [
 
 interface SongRow {
   id: string;
+  collection: Collection;
   number: number;
   title: string;
   lyrics: { type: string; text: string }[];
@@ -69,22 +73,24 @@ async function findSong(chatId: number, query: string) {
     return;
   }
 
-  if (/^\d{1,4}$/.test(q)) {
+  const byNumber = parseNumberQuery(q);
+  if (byNumber) {
     const { data } = await supabase
       .from("songs")
-      .select("id, number, title, lyrics")
-      .eq("collection", "choir")
-      .eq("number", Number(q))
+      .select("id, collection, number, title, lyrics")
+      .eq("collection", byNumber.collection)
+      .eq("number", byNumber.number)
       .maybeSingle();
     if (data) await sendSong(chatId, data as SongRow);
-    else await sendMessage(chatId, `There's no song No. ${pad3(Number(q))}.`);
+    else await sendMessage(chatId, `There's no song ${songLabel(byNumber.collection, byNumber.number)}.`);
     return;
   }
 
+  // Choir songs first, then worship.
   const { data } = await supabase
     .from("songs")
-    .select("id, number, title, lyrics")
-    .eq("collection", "choir")
+    .select("id, collection, number, title, lyrics")
+    .order("collection")
     .order("number")
     .limit(2000);
   const songs = (data ?? []) as SongRow[];
@@ -112,19 +118,24 @@ async function findSong(chatId: number, query: string) {
     await sendSong(chatId, matches[0]);
   } else {
     const shown = matches.slice(0, 12);
-    const lines = shown.map((s) => `/song_${s.number} · ${escapeHtml(s.title)}`);
+    const lines = shown.map((s) =>
+      s.collection === "worship"
+        ? `/song_w${s.number} · ${escapeHtml(s.title)} (worship)`
+        : `/song_${s.number} · ${escapeHtml(s.title)}`,
+    );
     const more = matches.length > shown.length ? `\n…and ${matches.length - shown.length} more. Add a word to narrow it down.` : "";
     await sendMessage(chatId, `${matches.length} songs match. Tap one:\n\n${lines.join("\n")}${more}`);
   }
 }
 
-async function nextSetList(chatId: number) {
+async function nextSetList(chatId: number, kind: Collection) {
   // Yesterday in UTC, so a Sunday list is still "next" all of Sunday in any nearby time zone.
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const columns = "id, title, service_date, song_ids, song_extras";
   const { data: upcoming } = await supabase
     .from("set_lists")
-    .select("id, title, service_date, song_ids")
-    .eq("kind", "choir")
+    .select(columns)
+    .eq("kind", kind)
     .eq("shared", true)
     .gte("service_date", since)
     .order("service_date")
@@ -133,24 +144,28 @@ async function nextSetList(chatId: number) {
   if (!list) {
     const { data: latest } = await supabase
       .from("set_lists")
-      .select("id, title, service_date, song_ids")
-      .eq("kind", "choir")
+      .select(columns)
+      .eq("kind", kind)
       .eq("shared", true)
       .order("updated_at", { ascending: false })
       .limit(1);
     list = latest?.[0];
   }
   if (!list) {
-    await sendMessage(chatId, "No set list has been shared yet.");
+    await sendMessage(chatId, `No ${kind === "worship" ? "worship session" : "set list"} has been shared yet.`);
     return;
   }
   const ids = list.song_ids as string[];
   const { data: rows } = ids.length
-    ? await supabase.from("songs").select("id, number, title").in("id", ids)
+    ? await supabase.from("songs").select("id, collection, number, title").in("id", ids)
     : { data: [] };
   const byId = new Map((rows ?? []).map((s) => [s.id, s]));
-  const songs = ids.map((id) => byId.get(id)).filter((s) => !!s);
-  await sendMessage(chatId, setListMessage(list, songs, "Set list"));
+  const extras = (list.song_extras ?? []) as unknown[];
+  const songs = ids.flatMap((id, i) => {
+    const song = byId.get(id);
+    return song ? [{ ...song, line: kind === "worship" ? extraLine(extras[i]) : "" }] : [];
+  });
+  await sendMessage(chatId, setListMessage(list, songs, kind === "worship" ? "Worship" : "Set list"));
 }
 
 Deno.serve(async (req) => {
@@ -228,7 +243,7 @@ Deno.serve(async (req) => {
   }
 
   // Tappable "/song_22" from a list of matches.
-  const tapped = command?.match(/^\/song_(\d+)$/);
+  const tapped = command?.match(/^\/song_(w?\d+)$/);
   if (tapped) {
     await findSong(chatId, tapped[1]);
     return ok();
@@ -247,7 +262,10 @@ Deno.serve(async (req) => {
       await sendMessage(chatId, HELP);
       break;
     case "/set":
-      await nextSetList(chatId);
+      await nextSetList(chatId, "choir");
+      break;
+    case "/worship":
+      await nextSetList(chatId, "worship");
       break;
     case "/song":
       await findSong(chatId, args);
