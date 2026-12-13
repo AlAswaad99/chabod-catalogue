@@ -26,7 +26,10 @@ const ADMIN_ACTIONS = [
   { href: "/admin/metadata-fields", icon: Tag, name: "Metadata fields" },
 ];
 
-const LEADER_ACTIONS = [{ href: "/worship/songs/new", icon: Plus, name: "Add worship song" }];
+const LEADER_ACTIONS = [
+  { href: "/worship/songs/new", icon: Plus, name: "Add worship song" },
+  { href: "/worship/import", icon: Upload, name: "Import worship songs" },
+];
 
 // Ctrl/⌘K jump menu (cmdk). Type a number or part of a title to open that song
 // without touching the list; admins and leaders also get shortcuts. The list

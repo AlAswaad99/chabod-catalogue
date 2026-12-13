@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseBulkImportText } from "./parse";
-import { defaultChoice, findMatch, matchKey, sectionFirstLines, type CatalogueSong } from "./match";
+import { allowedChoices, defaultChoice, findMatch, matchKey, sectionFirstLines, type CatalogueSong } from "./match";
 import { songsToText } from "@/lib/export/song-text";
 import type { LyricsSection } from "@/types/song";
 import catalogueSongs from "./__fixtures__/catalogue-songs.json";
@@ -108,5 +108,25 @@ describe("defaultChoice", () => {
 
   it("imports a title-only match as new", () => {
     expect(defaultChoice(weak, 16, 3)).toBe("new");
+  });
+});
+
+describe("matching across collections", () => {
+  const catalogue: CatalogueSong[] = [
+    { id: "choir", collection: "choir", number: 1, title: "ሀሌሉያ", firstLines: [] },
+    { id: "worship", collection: "worship", number: 9, title: "ሀሌሉያ", firstLines: [] },
+  ];
+  const draft = { title: "ሀሌሉያ", lyrics: [] };
+
+  it("prefers the collection being imported into", () => {
+    expect(findMatch(draft, catalogue, "worship")?.songId).toBe("worship");
+    expect(findMatch(draft, catalogue, "choir")?.songId).toBe("choir");
+    expect(findMatch(draft, [catalogue[0]], "worship")?.songId).toBe("choir");
+  });
+
+  it("only skips or adds when the match is in the other collection", () => {
+    expect(allowedChoices(false, true)).toEqual(["skip", "new"]);
+    expect(allowedChoices(true, false)).toEqual(["skip", "replace", "new"]);
+    expect(defaultChoice({ songId: "a", reason: "same-lyrics", strong: true }, 16, 3, false)).toBe("skip");
   });
 });

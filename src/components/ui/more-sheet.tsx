@@ -24,6 +24,8 @@ const TOOLS = [
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields", subline: "Metadata cleanup" },
 ];
 
+const LEADER_TOOLS = [{ href: "/worship/import", icon: Upload, name: "Import", subline: "Paste worship songs" }];
+
 function PendingSpinner() {
   const { pending } = useLinkStatus();
   return (
@@ -62,8 +64,8 @@ export function MoreSheet({ role, open, onClose }: MoreSheetProps) {
           <DrawerDescription className="sr-only">Tools, appearance and sign out.</DrawerDescription>
         </DrawerHeader>
 
-        <div className="grid grid-cols-2 gap-px border-y border-rule bg-rule">
-          {(role === "admin" ? TOOLS : []).map((tool) => (
+        <div className={`grid gap-px border-y border-rule bg-rule ${role === "admin" ? "grid-cols-2" : "grid-cols-1"}`}>
+          {(role === "admin" ? TOOLS : LEADER_TOOLS).map((tool) => (
             <Link
               key={tool.href}
               href={tool.href}

@@ -1,9 +1,11 @@
 import { foldForSearch } from "@/lib/search/geez";
-import type { LyricsSection } from "@/types/song";
+import type { LyricsSection, SongCollection } from "@/types/song";
 
 /** What the import page knows about each song already in the catalogue. */
 export interface CatalogueSong {
   id: string;
+  /** Choir when omitted. */
+  collection?: SongCollection;
   number: number;
   title: string;
   /** First line of each section, as written. */
@@ -48,8 +50,13 @@ const SCORE: Record<MatchReason, number> = {
 
 // The catalogue song a pasted song most likely is: a shared section first
 // line beats a shared title, which beats one title containing the other.
-// Ties go to the lowest number.
-export function findMatch(draft: { title: string; lyrics: LyricsSection[] }, catalogue: CatalogueSong[]): SongMatch | null {
+// Both collections are searched; ties go to the one being imported into, then
+// to the lowest number.
+export function findMatch(
+  draft: { title: string; lyrics: LyricsSection[] },
+  catalogue: CatalogueSong[],
+  into: SongCollection = "choir",
+): SongMatch | null {
   const title = matchKey(draft.title);
   const lines = lineKeys(sectionFirstLines(draft.lyrics));
   let best: { song: CatalogueSong; reason: MatchReason } | null = null;
@@ -73,8 +80,12 @@ export function findMatch(draft: { title: string; lyrics: LyricsSection[] }, cat
               : null;
     if (!reason) continue;
 
+    const elsewhere = (s: CatalogueSong) => Number((s.collection ?? "choir") !== into);
     const better =
-      !best || SCORE[reason] > SCORE[best.reason] || (SCORE[reason] === SCORE[best.reason] && song.number < best.song.number);
+      !best ||
+      SCORE[reason] > SCORE[best.reason] ||
+      (SCORE[reason] === SCORE[best.reason] &&
+        (elsewhere(song) - elsewhere(best.song) || song.number - best.song.number) < 0);
     if (better) best = { song, reason };
   }
 
@@ -83,9 +94,21 @@ export function findMatch(draft: { title: string; lyrics: LyricsSection[] }, cat
   return { songId: best.song.id, reason: best.reason, strong };
 }
 
+// What may be done about a match. A song in the other collection is never
+// changed, and only admins change a number.
+export function allowedChoices(sameCollection: boolean, isAdmin: boolean): MatchChoice[] {
+  if (!sameCollection) return ["skip", "new"];
+  return isAdmin ? ["skip", "renumber", "replace", "new"] : ["skip", "replace", "new"];
+}
+
 // Strong match: give it the pasted number if that differs, else leave it.
 // A title-only match may be a different song, so it imports as new.
-export function defaultChoice(match: SongMatch, pastedNumber: number | null, currentNumber: number): MatchChoice {
+export function defaultChoice(
+  match: SongMatch,
+  pastedNumber: number | null,
+  currentNumber: number,
+  sameCollection = true,
+): MatchChoice {
   if (!match.strong) return "new";
-  return pastedNumber !== null && pastedNumber !== currentNumber ? "renumber" : "skip";
+  return sameCollection && pastedNumber !== null && pastedNumber !== currentNumber ? "renumber" : "skip";
 }

@@ -10,17 +10,20 @@ import { Button } from "@/components/ui/button";
 // and ready to copy, download (to fill in elsewhere) or start from in the box.
 export function ImportTemplate({
   nextNumber,
+  singer,
   hasText,
   onUse,
 }: {
-  nextNumber: number;
+  /** Null when numbers are only automatic. */
+  nextNumber: number | null;
+  singer: boolean;
   hasText: boolean;
   onUse: (template: string) => void;
 }) {
   const { showToast } = useToast();
   const [open, setOpen] = useState(false);
-  const lines = importTemplateLines(nextNumber);
-  const text = importTemplateText(nextNumber);
+  const lines = importTemplateLines(nextNumber, { singer });
+  const text = importTemplateText(nextNumber, { singer });
 
   async function copy() {
     try {

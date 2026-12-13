@@ -69,6 +69,7 @@ Every policy that lists `('admin', 'member')` today must include `leader`, or le
 
 ### Step 3: Import for worship songs
 - **Touches:** `components/bulk-import.tsx`, `components/import-template.tsx`, `lib/bulk-import/match.ts`, new `app/(app)/worship/import/page.tsx`
+- Migration: a `Notes` field, if there isn't one, since leaders can't create it.
 - Same Telegram paste and template, saving into Worship. Admins pick the collection; leaders only get Worship.
 - Duplicate matching looks at both collections. A match with a choir song offers only Skip or Import as new.
 - Unknown "Name: value" lines go to Notes for leaders instead of creating a field.
@@ -115,3 +116,4 @@ These weren't discussed; change any that are wrong.
 1. Only admins change a W number.
 2. Leaders can export worship songs as PDF or text (export is admin-only today).
 3. Singer shows only on worship songs.
+4. Leaders' imports ignore pasted numbers, and a new dropdown value goes to Notes.

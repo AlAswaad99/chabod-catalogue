@@ -8,11 +8,15 @@ export interface TemplateLine {
   note?: string;
 }
 
-export function importTemplateLines(nextNumber: number): TemplateLine[] {
+/** `nextNumber` null leaves the number line out; `singer` adds the worship detail. */
+export function importTemplateLines(nextNumber: number | null, { singer = false } = {}): TemplateLine[] {
   return [
     { text: "Song title", note: "Title first, on its own line" },
-    { text: `No. ${nextNumber}`, note: "Optional: the song's number (leave it out to use the next free one)" },
+    ...(nextNumber === null
+      ? []
+      : [{ text: `No. ${nextNumber}`, note: "Optional: the song's number (leave it out to use the next free one)" }]),
     { text: "Key: G", note: "Optional details, one “Name: value” per line" },
+    ...(singer ? [{ text: "Singer: Name", note: "Optional: who sings it" }] : []),
     { text: "" },
     { text: "1. First line of verse one", note: "A verse starts with its number: 1., 2., …" },
     { text: "Second line of verse one" },
@@ -42,7 +46,7 @@ export function importTemplateLines(nextNumber: number): TemplateLine[] {
   ];
 }
 
-export const importTemplateText = (nextNumber: number) =>
-  importTemplateLines(nextNumber)
+export const importTemplateText = (nextNumber: number | null, options?: { singer?: boolean }) =>
+  importTemplateLines(nextNumber, options)
     .map((l) => l.text)
     .join("\n") + "\n";

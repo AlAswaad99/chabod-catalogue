@@ -19,6 +19,8 @@ const TOOLS = [
   { href: "/admin/metadata-fields", icon: Tag, name: "Fields" },
 ];
 
+const LEADER_TOOLS = [{ href: "/worship/import", icon: Upload, name: "Import" }];
+
 function RailIcon({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
   const { pending } = useLinkStatus();
   return pending ? (
@@ -77,16 +79,12 @@ export function DesktopRail({
         <RailLink href="/catalogue" icon={Music} name="Catalogue" active={catalogueActive} />
       </nav>
 
-      {role === "admin" && (
-        <>
-          <p className="type-section-label mt-6 px-5 pb-1">Admin tools</p>
-          <nav className="space-y-0.5 px-3" aria-label="Admin tools">
-            {TOOLS.map((tool) => (
-              <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href || pathname.startsWith(`${tool.href}/`)} />
-            ))}
-          </nav>
-        </>
-      )}
+      <p className="type-section-label mt-6 px-5 pb-1">{role === "admin" ? "Admin tools" : "Tools"}</p>
+      <nav className="space-y-0.5 px-3" aria-label="Tools">
+        {(role === "admin" ? TOOLS : LEADER_TOOLS).map((tool) => (
+          <RailLink key={tool.href} href={tool.href} icon={tool.icon} name={tool.name} active={pathname === tool.href || pathname.startsWith(`${tool.href}/`)} />
+        ))}
+      </nav>
 
       <div className="mt-auto space-y-3 border-t border-rule px-4 py-4">
         <SegmentedControl

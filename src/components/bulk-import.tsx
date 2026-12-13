@@ -6,7 +6,16 @@ import { ArrowRight, Check, Link2, Merge, Plus, Undo2, X } from "lucide-react";
 import { parseBulkImportText, type ParsedSongDraft } from "@/lib/bulk-import/parse";
 import { createOrGetMetadataField, addOptionToField } from "@/lib/actions/metadata-fields";
 import { replaceSongLyrics, saveSong, setSongNumber } from "@/lib/actions/songs";
-import { defaultChoice, findMatch, type CatalogueSong, type MatchChoice, type SongMatch } from "@/lib/bulk-import/match";
+import {
+  allowedChoices,
+  defaultChoice,
+  findMatch,
+  type CatalogueSong,
+  type MatchChoice,
+  type SongMatch,
+} from "@/lib/bulk-import/match";
+import { keepToExistingFields } from "@/lib/bulk-import/existing-fields";
+import { songNumberText } from "@/lib/song-label";
 import { useToast } from "@/components/ui/toast";
 import { ImportTemplate } from "@/components/import-template";
 import { TopBar } from "@/components/ui/top-bar";
@@ -21,8 +30,8 @@ import {
   makeId,
   type LyricsItem,
 } from "@/components/lyrics-editor";
-import type { MetadataFieldDefinition, MetadataFieldType } from "@/types/song";
-import { defaultFieldsInOrder } from "@/lib/fields";
+import type { MetadataFieldDefinition, MetadataFieldType, SongCollection } from "@/types/song";
+import { defaultFieldsInOrder, fieldsFor } from "@/lib/fields";
 
 // ───────────────────────── types ─────────────────────────
 
@@ -48,7 +57,7 @@ interface DraftState {
 type EntryStatus =
   | { kind: "pending" }
   /** Done: added, renumbered, lyrics replaced, or left as it is. `message` says which. */
-  | { kind: "saved"; id: string; number: number; message: string }
+  | { kind: "saved"; id: string; collection: SongCollection; number: number; message: string }
   | { kind: "discarded" };
 
 interface Entry {
@@ -69,8 +78,17 @@ interface Entry {
   choice: MatchChoice | null;
 }
 
+/** What reading a paste depends on. */
+interface ImportContext {
+  catalogue: CatalogueSong[];
+  collection: SongCollection;
+  isAdmin: boolean;
+  fieldDefs: MetadataFieldDefinition[];
+}
+
 interface SongNumber {
   id: string;
+  collection: SongCollection;
   number: number;
   title: string;
 }
@@ -86,29 +104,38 @@ const MAX_NUMBER = 9999;
 
 // ───────────────────────── helpers ─────────────────────────
 
-function toDraftState(p: ParsedSongDraft): DraftState {
+const parsePaste = (text: string, ctx: ImportContext) =>
+  parseBulkImportText(
+    text,
+    ctx.fieldDefs.map((f) => ({ name: f.name, type: f.type })),
+  );
+
+// Only admins choose numbers; anyone else's songs take the next free one.
+function toDraftState(p: ParsedSongDraft, ctx: ImportContext): DraftState {
+  const guesses = ctx.isAdmin ? p.metadataGuesses : keepToExistingFields(p.metadataGuesses, ctx.fieldDefs);
+  const pastedNumber = ctx.isAdmin ? p.number : null;
   return {
     title: p.title,
     titleIsGuess: p.titleIsGuess,
     items: itemsFromSections(p.lyrics),
-    details: p.metadataGuesses.map((g) => ({
+    details: guesses.map((g) => ({
       key: makeId(),
       fieldName: g.fieldName,
       fieldType: g.fieldType,
       value: g.value,
     })),
-    numberInput: p.number !== null ? String(p.number) : "",
-    numberFromPaste: p.number !== null,
+    numberInput: pastedNumber !== null ? String(pastedNumber) : "",
+    numberFromPaste: pastedNumber !== null,
   };
 }
 
-function newEntry(p: ParsedSongDraft, catalogue: CatalogueSong[], key?: string, status?: EntryStatus): Entry {
+function newEntry(p: ParsedSongDraft, ctx: ImportContext, key?: string, status?: EntryStatus): Entry {
   return {
-    match: findMatch(p, catalogue),
+    match: findMatch(p, ctx.catalogue, ctx.collection),
     choice: null,
     key: key ?? makeId(),
     baseRaw: p.rawBlock,
-    draft: toDraftState(p),
+    draft: toDraftState(p, ctx),
     edited: false,
     pendingRaw: null,
     status: status ?? { kind: "pending" },
@@ -120,14 +147,14 @@ function newEntry(p: ParsedSongDraft, catalogue: CatalogueSong[], key?: string, 
 // Matches freshly parsed drafts to the existing entries by position. Untouched
 // drafts follow the pasted text; ones the user has edited are never overwritten
 // silently — they get a `pendingRaw` and the editor asks first.
-function reconcile(prev: Entry[], parsed: ParsedSongDraft[], catalogue: CatalogueSong[]): Entry[] {
+function reconcile(prev: Entry[], parsed: ParsedSongDraft[], ctx: ImportContext): Entry[] {
   const next: Entry[] = [];
   parsed.forEach((p, i) => {
     const e = prev[i];
-    if (!e) next.push(newEntry(p, catalogue));
+    if (!e) next.push(newEntry(p, ctx));
     else if (e.status.kind === "saved") next.push(e);
     else if (e.baseRaw === p.rawBlock) next.push(e.pendingRaw ? { ...e, pendingRaw: null } : e);
-    else if (!e.edited) next.push(newEntry(p, catalogue, e.key, e.status));
+    else if (!e.edited) next.push(newEntry(p, ctx, e.key, e.status));
     else next.push({ ...e, pendingRaw: p });
   });
   // Text that was deleted from the paste: keep anything saved or hand-edited.
@@ -142,8 +169,6 @@ function numberOf(input: string): number | null {
   return /^\d+$/.test(t) ? parseInt(t, 10) : null;
 }
 
-const pad = (n: number) => String(n).padStart(3, "0");
-
 function firstLine(text: string): string {
   return (text.split("\n").find((l) => l.trim() !== "") ?? "").trim();
 }
@@ -153,6 +178,7 @@ function firstLine(text: string): string {
 async function commitDraft(
   draft: DraftState,
   number: number | undefined,
+  { collection, isAdmin }: ImportContext,
 ): Promise<{ id: string | null; number: number | null; error: string | null }> {
   const metadata: Record<string, string | string[]> = {};
 
@@ -170,8 +196,12 @@ async function commitDraft(
       return { id: null, number: null, error: error ?? `Couldn't create field "${detail.fieldName}".` };
     }
 
+    if (field.collection && field.collection !== collection) {
+      return { id: null, number: null, error: `“${field.name}” is only for ${field.collection} songs; clear it on this one.` };
+    }
+
     // The field may already exist with a different type than the guess.
-    if (field.type === "single_select" || field.type === "multi_select") {
+    if (isAdmin && (field.type === "single_select" || field.type === "multi_select")) {
       if (!field.options.some((o) => o.toLowerCase() === value.toLowerCase())) {
         const { error: optionError } = await addOptionToField(field.id, value);
         if (optionError) return { id: null, number: null, error: optionError };
@@ -181,6 +211,7 @@ async function commitDraft(
   }
 
   const { data, error } = await saveSong({
+    collection,
     title: draft.title.trim(),
     lyrics: itemsToSections(draft.items),
     metadata,
@@ -195,10 +226,12 @@ async function commitDraft(
 function DetailsEditor({
   details,
   fieldDefs,
+  isAdmin,
   onChange,
 }: {
   details: Detail[];
   fieldDefs: MetadataFieldDefinition[];
+  isAdmin: boolean;
   onChange: (details: Detail[]) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -227,6 +260,10 @@ function DetailsEditor({
     const name = newName.trim();
     if (!name) {
       setAddError("Enter a field name.");
+      return;
+    }
+    if (!isAdmin && !matched) {
+      setAddError("Pick an existing field. Only an admin can create one.");
       return;
     }
     if (rows.some((d) => d.fieldName.toLowerCase() === name.toLowerCase())) {
@@ -305,7 +342,7 @@ function DetailsEditor({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             list="import-field-names"
-            placeholder="Pick an existing field or type a new one"
+            placeholder={isAdmin ? "Pick an existing field or type a new one" : "Pick an existing field"}
             compact
             autoFocus
           />
@@ -314,7 +351,7 @@ function DetailsEditor({
               <option key={f.id} value={f.name} />
             ))}
           </datalist>
-          {newName.trim() && !matched && (
+          {isAdmin && newName.trim() && !matched && (
             <Select label="Type of the new field" value={newType} onChange={(e) => setNewType(e.target.value as MetadataFieldType)} compact>
               {FIELD_TYPE_OPTIONS.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -345,11 +382,17 @@ function DetailsEditor({
 // ───────────────────────── main component ─────────────────────────
 
 export function BulkImport({
-  fieldDefs,
+  fieldDefs: allFieldDefs,
   catalogue,
+  initialCollection,
+  isAdmin,
 }: {
   fieldDefs: MetadataFieldDefinition[];
+  /** Both collections. */
   catalogue: CatalogueSong[];
+  initialCollection: SongCollection;
+  /** Admins pick the collection and numbers, and create fields. */
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -362,10 +405,17 @@ export function BulkImport({
   // lines up with them, so editing it asks before re-reading everything.
   const [detached, setDetached] = useState(false);
   const [rawStale, setRawStale] = useState(false);
+  const [collection, setCollection] = useState<SongCollection>(initialCollection);
+  const fieldDefs = fieldsFor(allFieldDefs, collection);
+  const ctx: ImportContext = { catalogue, collection, isAdmin, fieldDefs };
+  const catalogueHref = collection === "worship" ? "/catalogue?tab=worship" : "/catalogue";
   // Every song's number and title, kept current as songs are added or renumbered here.
   const [songNumbers, setSongNumbers] = useState<SongNumber[]>(() =>
-    catalogue.map((s) => ({ id: s.id, number: s.number, title: s.title })),
+    catalogue.map((s) => ({ id: s.id, collection: s.collection ?? "choir", number: s.number, title: s.title })),
   );
+  // Numbers only clash within a collection.
+  const inCollection = (songs: SongNumber[]) => songs.filter((s) => s.collection === collection);
+  const nextNumberIn = (songs: SongNumber[]) => Math.max(0, ...inCollection(songs).map((s) => s.number)) + 1;
 
   const entriesRef = useRef(entries);
   useEffect(() => {
@@ -379,7 +429,6 @@ export function BulkImport({
     setSongNumbers(songNumbersRef.current);
   }
 
-  const knownFields = fieldDefs.map((f) => ({ name: f.name, type: f.type }));
   const hasText = rawText.trim().length > 0;
   const current = entries[Math.min(selected, entries.length - 1)] as Entry | undefined;
   const currentIndex = current ? entries.indexOf(current) : -1;
@@ -392,15 +441,33 @@ export function BulkImport({
       setRawStale(true);
       return;
     }
-    const parsed = parseBulkImportText(next, knownFields);
+    const parsed = parsePaste(next, ctx);
     // Non-urgent: keeps typing in the textarea responsive on long pastes.
     startTransition(() => {
-      setEntries((prev) => reconcile(prev, parsed, catalogue));
+      setEntries((prev) => reconcile(prev, parsed, ctx));
     });
   }
 
+  // Untouched drafts are read again for the new collection; edited ones keep
+  // their text and are only matched again.
+  function switchCollection(next: SongCollection) {
+    if (next === collection || entries.some((e) => e.saving)) return;
+    const nextCtx: ImportContext = { ...ctx, collection: next, fieldDefs: fieldsFor(allFieldDefs, next) };
+    const parsed = detached ? [] : parsePaste(rawText, nextCtx);
+    setCollection(next);
+    setEntries((prev) =>
+      prev.map((e, i) => {
+        if (e.status.kind === "saved") return e;
+        const p = parsed[i];
+        if (!e.edited && p && p.rawBlock === e.baseRaw) return newEntry(p, nextCtx, e.key, e.status);
+        const match = findMatch({ title: e.draft.title, lyrics: itemsToSections(e.draft.items) }, catalogue, next);
+        return { ...e, match, choice: null, error: null };
+      }),
+    );
+  }
+
   function rereadPastedText() {
-    const parsed = parseBulkImportText(rawText, knownFields);
+    const parsed = parsePaste(rawText, ctx);
     setEntries((prev) => {
       const saved = prev.filter((e) => e.status.kind === "saved");
       const used = new Set<string>();
@@ -410,7 +477,7 @@ export function BulkImport({
           used.add(match.key);
           return match;
         }
-        return newEntry(p, catalogue);
+        return newEntry(p, ctx);
       });
     });
     setSelected(0);
@@ -488,7 +555,9 @@ export function BulkImport({
   function choiceFor(entry: Entry, songs = songNumbers): MatchChoice {
     const song = matchedSong(entry, songs);
     if (!entry.match || !song) return "new";
-    return entry.choice ?? defaultChoice(entry.match, numberOf(entry.draft.numberInput), song.number);
+    const same = song.collection === collection;
+    if (entry.choice && allowedChoices(same, isAdmin).includes(entry.choice)) return entry.choice;
+    return defaultChoice(entry.match, numberOf(entry.draft.numberInput), song.number, same);
   }
 
   // ── numbering ──
@@ -497,9 +566,9 @@ export function BulkImport({
   function clashFor(entry: Entry, songs = songNumbers, all = entries): string | null {
     const n = numberOf(entry.draft.numberInput);
     if (n === null) return null;
-    const holder = songs.find((s) => s.number === n);
+    const holder = inCollection(songs).find((s) => s.number === n);
     if (holder && entry.draft.numberFromPaste) return null;
-    if (holder) return `No. ${n} is already used by “${holder.title}”.`;
+    if (holder) return `${songNumberText(collection, n)} is already used by “${holder.title}”.`;
     const other = all.find(
       (e) =>
         e.key !== entry.key &&
@@ -507,7 +576,7 @@ export function BulkImport({
         choiceFor(e, songs) === "new" &&
         numberOf(e.draft.numberInput) === n,
     );
-    if (other) return `No. ${n} is also typed on “${other.draft.title || "another draft"}”.`;
+    if (other) return `${songNumberText(collection, n)} is also typed on “${other.draft.title || "another draft"}”.`;
     return null;
   }
 
@@ -515,9 +584,9 @@ export function BulkImport({
   function pastedNumberNote(entry: Entry, songs = songNumbers): string | null {
     if (!entry.draft.numberFromPaste) return null;
     const n = numberOf(entry.draft.numberInput);
-    const holder = n === null ? undefined : songs.find((s) => s.number === n);
-    return holder
-      ? `No. ${n} from the pasted text is already used by “${holder.title}”, so this song gets the next free number.`
+    const holder = n === null ? undefined : inCollection(songs).find((s) => s.number === n);
+    return n !== null && holder
+      ? `${songNumberText(collection, n)} from the pasted text is already used by “${holder.title}”, so this song gets the next free number.`
       : null;
   }
 
@@ -561,14 +630,19 @@ export function BulkImport({
 
     patchEntry(key, { saving: true, error: null });
     const typed = pastedNumberNote(entry, songs) ? null : numberOf(entry.draft.numberInput);
-    const { id, number, error } = await commitDraft(entry.draft, typed ?? undefined);
+    const { id, number, error } = await commitDraft(entry.draft, typed ?? undefined, ctx);
     if (error || id === null || number === null) {
       patchEntry(key, { saving: false, error: error ?? "Couldn't save song." });
       return false;
     }
 
-    updateSongNumbers((prev) => [...prev, { id, number, title: entry.draft.title.trim() }]);
-    finish(entry, { kind: "saved", id, number, message: `“${entry.draft.title.trim()}” saved as No. ${pad(number)}.` }, `Saved as No. ${number}`);
+    updateSongNumbers((prev) => [...prev, { id, collection, number, title: entry.draft.title.trim() }]);
+    const label = songNumberText(collection, number);
+    finish(
+      entry,
+      { kind: "saved", id, collection, number, message: `“${entry.draft.title.trim()}” saved as ${label}.` },
+      `Saved as ${label}`,
+    );
     return true;
   }
 
@@ -576,9 +650,11 @@ export function BulkImport({
   async function actOnMatch(entry: Entry, choice: Exclude<MatchChoice, "new">): Promise<boolean> {
     const song = matchedSong(entry, songNumbersRef.current)!;
     const name = `“${song.title}”`;
-    const target = numberOf(entry.draft.numberInput);
+    const label = (n: number) => songNumberText(song.collection, n);
+    const saved = { kind: "saved", id: song.id, collection: song.collection } as const;
+    const target = isAdmin && song.collection === collection ? numberOf(entry.draft.numberInput) : null;
     if (choice === "skip") {
-      finish(entry, { kind: "saved", id: song.id, number: song.number, message: `${name} is No. ${pad(song.number)}; left as it is.` }, null);
+      finish(entry, { ...saved, number: song.number, message: `${name} is ${label(song.number)}; left as it is.` }, null);
       return true;
     }
 
@@ -598,14 +674,14 @@ export function BulkImport({
           s.id === song.id ? { ...s, number: data.number } : swapped && s.id === swapped.id ? { ...s, number: swapped.number } : s,
         ),
       );
-      moved = swapped ? ` “${swapped.title}” moved to No. ${pad(swapped.number)}.` : "";
+      moved = swapped ? ` “${swapped.title}” moved to ${label(swapped.number)}.` : "";
     }
 
     if (choice === "replace") {
       const { error } = await replaceSongLyrics(song.id, itemsToSections(entry.draft.items));
       if (error) {
         // A renumber that already went through stays; say so with the error.
-        const note = number !== song.number ? ` (It is now No. ${number}.)` : "";
+        const note = number !== song.number ? ` (It is now ${label(number)}.)` : "";
         patchEntry(entry.key, { saving: false, error: `${error}${note}` });
         return false;
       }
@@ -613,12 +689,12 @@ export function BulkImport({
 
     const message =
       choice === "replace"
-        ? `${name} has the pasted lyrics${number !== song.number ? ` and is now No. ${pad(number)}` : ""}.${moved}`
+        ? `${name} has the pasted lyrics${number !== song.number ? ` and is now ${label(number)}` : ""}.${moved}`
         : number !== song.number
-          ? `${name} is now No. ${pad(number)}.${moved}`
-          : `${name} is already No. ${pad(number)}; left as it is.`;
-    const toast = choice === "replace" ? "Lyrics replaced" : number !== song.number ? `Renumbered to No. ${number}` : null;
-    finish(entry, { kind: "saved", id: song.id, number, message }, toast);
+          ? `${name} is now ${label(number)}.${moved}`
+          : `${name} is already ${label(number)}; left as it is.`;
+    const toast = choice === "replace" ? "Lyrics replaced" : number !== song.number ? `Renumbered to ${label(number)}` : null;
+    finish(entry, { ...saved, number, message }, toast);
     return true;
   }
 
@@ -655,12 +731,24 @@ export function BulkImport({
 
   const pasteNode = (
     <div className="flex h-full flex-col gap-3">
+      {isAdmin && (
+        <SegmentedControl
+          aria-label="Save into"
+          value={collection}
+          onChange={switchCollection}
+          options={[
+            { value: "choir", label: "Choir" },
+            { value: "worship", label: "Worship" },
+          ]}
+        />
+      )}
       <p className="type-meta">
         Paste one or more songs laid out like the template, or copied straight from a Telegram chat. The editor updates as you type. Songs already in the
-        catalogue are marked, so you can skip them, renumber them or replace their lyrics.
+        catalogue are marked, so you can skip them{isAdmin ? ", renumber them" : ""} or replace their lyrics.
       </p>
       <ImportTemplate
-        nextNumber={catalogue.reduce((max, s) => Math.max(max, s.number), 0) + 1}
+        nextNumber={isAdmin ? nextNumberIn(songNumbers) : null}
+        singer={collection === "worship"}
         hasText={rawText.trim() !== ""}
         onUse={(template) => handleRawChange(rawText.trim() ? `${rawText.trimEnd()}\n\n---\n\n${template}` : template)}
       />
@@ -748,9 +836,14 @@ export function BulkImport({
             <Button href={`/songs/${current.status.id}`} variant="text">
               Open song
             </Button>
-            <Button href={`/admin/songs/${current.status.id}/edit`} variant="text">
-              Edit
-            </Button>
+            {(isAdmin || current.status.collection === "worship") && (
+              <Button
+                href={`/${current.status.collection === "worship" ? "worship" : "admin"}/songs/${current.status.id}/edit`}
+                variant="text"
+              >
+                Edit
+              </Button>
+            )}
           </div>
         </div>
       ) : current.status.kind === "discarded" ? (
@@ -768,13 +861,15 @@ export function BulkImport({
           index={currentIndex}
           count={entries.length}
           fieldDefs={fieldDefs}
+          collection={collection}
+          isAdmin={isAdmin}
           clash={clashFor(current)}
           pastedNote={pastedNumberNote(current)}
           matched={matchedSong(current) ?? null}
-          songNumbers={songNumbers}
+          songNumbers={inCollection(songNumbers)}
           choice={choiceFor(current)}
           onChoice={(choice) => patchEntry(current.key, { choice, error: null })}
-          nextNumber={Math.max(0, ...songNumbers.map((s) => s.number)) + 1}
+          nextNumber={nextNumberIn(songNumbers)}
           canMergeNext={currentIndex < entries.length - 1 && entries[currentIndex + 1].status.kind === "pending"}
           onPatch={(patch) => patchDraft(current.key, patch)}
           onSave={() => saveEntry(current.key)}
@@ -784,7 +879,7 @@ export function BulkImport({
           onUsePasted={() => {
             if (!current.pendingRaw) return;
             setEntries((prev) =>
-              prev.map((e) => (e.key === current.key ? newEntry(current.pendingRaw!, catalogue, e.key, e.status) : e)),
+              prev.map((e) => (e.key === current.key ? newEntry(current.pendingRaw!, ctx, e.key, e.status) : e)),
             );
           }}
           onKeepEdits={() =>
@@ -797,7 +892,7 @@ export function BulkImport({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar title="Import lyrics" backHref="/catalogue" />
+      <TopBar title={collection === "worship" ? "Import worship songs" : "Import lyrics"} backHref={catalogueHref} />
 
       {hasText && (
         <div className="px-5 pb-3 pt-3 tablet:hidden">
@@ -832,7 +927,7 @@ export function BulkImport({
             {pending.length === 1 ? "Save the song" : `Save all ${pending.length} remaining`}
           </Button>
         ) : (
-          <Button variant="secondary" onClick={() => router.push("/catalogue")}>
+          <Button variant="secondary" onClick={() => router.push(catalogueHref)}>
             Done · back to catalogue
           </Button>
         )}
@@ -856,38 +951,45 @@ function MatchPanel({
   song,
   pastedNumber,
   choice,
+  into,
+  isAdmin,
   onChoice,
 }: {
   match: SongMatch;
   song: SongNumber;
   pastedNumber: number | null;
+  /** The collection being imported into. */
+  into: SongCollection;
+  isAdmin: boolean;
   choice: MatchChoice;
   onChoice: (choice: MatchChoice) => void;
 }) {
-  const otherNumber = pastedNumber !== null && pastedNumber !== song.number;
-  const options: { value: MatchChoice; label: string }[] = [
-    { value: "skip", label: "Skip" },
-    { value: "renumber", label: otherNumber ? `Give it No. ${pastedNumber}` : "Give it a number" },
-    { value: "replace", label: "Replace its lyrics" },
-    { value: "new", label: "Import as new" },
-  ];
+  const same = song.collection === into;
+  const otherNumber = same && pastedNumber !== null && pastedNumber !== song.number;
+  const labels: Record<MatchChoice, string> = {
+    skip: "Skip",
+    renumber: otherNumber ? `Give it ${songNumberText(into, pastedNumber!)}` : "Give it a number",
+    replace: "Replace its lyrics",
+    new: "Import as new",
+  };
+  const options = allowedChoices(same, isAdmin).map((value) => ({ value, label: labels[value] }));
   const explain: Record<MatchChoice, string> = {
     skip: "Leaves the catalogue song as it is.",
     renumber: "Moves the catalogue song to the number below. Its title, details and lyrics stay.",
-    replace: `Puts the lyrics below into the catalogue song${otherNumber ? ` and gives it No. ${pastedNumber}` : ""}. Its title and details stay.`,
-    new: "Adds this as a separate song.",
+    replace: `Puts the lyrics below into the catalogue song${otherNumber ? ` and gives it ${songNumberText(into, pastedNumber!)}` : ""}. Its title and details stay.`,
+    new: same ? "Adds this as a separate song." : `Adds a separate ${into} song; the ${song.collection} song stays as it is.`,
   };
   return (
     <div className={`space-y-3 rounded-md border p-3 ${match.strong ? "border-rule bg-surface" : "border-label"}`} role="status">
       <p className="type-body text-ink">
         <Link2 size={16} strokeWidth={2.4} className="mr-1.5 inline text-label" aria-hidden />
-        Already in the catalogue as{" "}
+        {same ? "Already in the catalogue as" : `Already a ${song.collection} song:`}{" "}
         <a href={`/songs/${song.id}`} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
-          No. {pad(song.number)} {song.title}
+          {songNumberText(song.collection, song.number)} {song.title}
         </a>{" "}
         <span className="text-muted-foreground">({MATCH_REASON[match.reason]})</span>
       </p>
-      <SegmentedControl aria-label="What to do with this song" grid value={choice} onChange={onChoice} options={options} />
+      <SegmentedControl aria-label="What to do with this song" grid={options.length > 2} value={choice} onChange={onChoice} options={options} />
       <p className="type-meta">{explain[choice]}</p>
     </div>
   );
@@ -898,6 +1000,8 @@ function DraftEditor({
   index,
   count,
   fieldDefs,
+  collection,
+  isAdmin,
   clash,
   pastedNote,
   nextNumber,
@@ -918,12 +1022,15 @@ function DraftEditor({
   index: number;
   count: number;
   fieldDefs: MetadataFieldDefinition[];
+  collection: SongCollection;
+  isAdmin: boolean;
   clash: string | null;
   pastedNote: string | null;
   nextNumber: number;
   canMergeNext: boolean;
   /** The catalogue song this paste matched, if any. */
   matched: SongNumber | null;
+  /** The songs of the collection being imported into. */
   songNumbers: SongNumber[];
   choice: MatchChoice;
   onChoice: (choice: MatchChoice) => void;
@@ -947,19 +1054,19 @@ function DraftEditor({
       ? n === null
         ? choice === "renumber"
           ? "Type the number to give it."
-          : `Leave blank to keep No. ${matched.number}.`
+          : `Leave blank to keep ${songNumberText(collection, matched.number)}.`
         : n === matched.number
-          ? `It's already No. ${n}.`
+          ? `It's already ${songNumberText(collection, n)}.`
           : holder
-            ? `No. ${n} is “${holder.title}”. They swap: “${holder.title}” moves to No. ${matched.number}.`
-            : `No. ${n} is free.`
+            ? `${songNumberText(collection, n)} is “${holder.title}”. They swap: “${holder.title}” moves to ${songNumberText(collection, matched.number)}.`
+            : `${songNumberText(collection, n)} is free.`
       : clash
         ? `${clash} Pick another number, or leave it blank.`
         : pastedNote
           ? pastedNote
           : n !== null
-            ? `No. ${n} is free.`
-            : `Leave blank to use the next free number (currently No. ${nextNumber}).`;
+            ? `${songNumberText(collection, n)} is free.`
+            : `Leave blank to use the next free number (currently ${songNumberText(collection, nextNumber)}).`;
 
   const saveLabel = saving
     ? "Saving…"
@@ -992,7 +1099,15 @@ function DraftEditor({
       )}
 
       {entry.match && matched && (
-        <MatchPanel match={entry.match} song={matched} pastedNumber={n} choice={choice} onChoice={onChoice} />
+        <MatchPanel
+          match={entry.match}
+          song={matched}
+          pastedNumber={n}
+          into={collection}
+          isAdmin={isAdmin}
+          choice={choice}
+          onChoice={onChoice}
+        />
       )}
 
       {choice === "new" && (
@@ -1007,7 +1122,7 @@ function DraftEditor({
         </div>
       )}
 
-      {choice !== "skip" && (
+      {isAdmin && choice !== "skip" && (
         <div className="space-y-2">
           <TextInput
             label={onExisting ? "Give it number" : "Song number"}
@@ -1031,7 +1146,12 @@ function DraftEditor({
       )}
 
       {choice === "new" && (
-        <DetailsEditor details={draft.details} fieldDefs={fieldDefs} onChange={(details) => onPatch({ details })} />
+        <DetailsEditor
+          details={draft.details}
+          fieldDefs={fieldDefs}
+          isAdmin={isAdmin}
+          onChange={(details) => onPatch({ details })}
+        />
       )}
 
       {(choice === "new" || choice === "replace") && (

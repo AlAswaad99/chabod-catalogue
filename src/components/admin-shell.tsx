@@ -39,6 +39,7 @@ export function AdminShell({
   const isFocusRoute =
     /^\/(admin|worship)\/songs\/(new|[^/]+\/edit)$/.test(pathname) ||
     pathname === "/admin/import" ||
+    pathname === "/worship/import" ||
     /^\/admin\/slides\/[^/]+$/.test(pathname) ||
     /^\/admin\/sets\/[^/]+$/.test(pathname) ||
     /^\/sets\/[^/]+\/stage$/.test(pathname);
