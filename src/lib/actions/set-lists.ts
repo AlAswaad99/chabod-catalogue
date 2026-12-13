@@ -170,9 +170,15 @@ export async function setDeckShared(
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    const { data: worshipSongs } = await supabase
+      .from("songs")
+      .select("id")
+      .in("id", fields.song_ids)
+      .eq("collection", "worship")
+      .limit(1);
     const { data, error } = await supabase
       .from("set_lists")
-      .insert({ ...fields, deck_id: deckId, created_by: user?.id ?? null })
+      .insert({ ...fields, kind: worshipSongs?.length ? "worship" : "choir", deck_id: deckId, created_by: user?.id ?? null })
       .select("id")
       .single();
     if (error || !data) return { data: null, error: error?.message ?? "Couldn't share the deck." };
@@ -190,7 +196,7 @@ export async function makeSlidesForSetList(id: string): Promise<{ data: { deckId
   const supabase = await createClient();
   const { data: list, error } = await supabase
     .from("set_lists")
-    .select("title, service_date, song_ids, deck_id")
+    .select("title, service_date, song_ids, deck_id, created_by")
     .eq("id", id)
     .single();
   if (error || !list) return { data: null, error: error?.message ?? "Set list not found." };
@@ -208,7 +214,8 @@ export async function makeSlidesForSetList(id: string): Promise<{ data: { deckId
     .map((s) => newSongEntry({ ...s, lyrics: s.lyrics as unknown as LyricsSection[] }));
 
   const doc = addSongs({ ...emptyDeck(), title: list.title, date: list.service_date ?? todayIso() }, entries);
-  const { data: deck, error: deckErr } = await saveDeck(null, doc);
+  // The list's maker owns its deck, so a leader can edit slides an admin made for them.
+  const { data: deck, error: deckErr } = await saveDeck(null, doc, list.created_by);
   if (deckErr || !deck) return { data: null, error: deckErr ?? "Couldn't create the deck." };
 
   const { error: linkErr } = await supabase.from("set_lists").update({ deck_id: deck.id }).eq("id", id);

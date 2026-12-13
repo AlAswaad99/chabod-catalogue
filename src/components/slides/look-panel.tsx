@@ -101,6 +101,7 @@ export function LookPanel({
   onChange,
   onBackgroundUploaded,
   onSaveAsHouse,
+  canUpload,
   savingHouse,
 }: {
   doc: DeckDoc;
@@ -110,7 +111,9 @@ export function LookPanel({
   backgroundUrls: Record<string, string>;
   onChange: (doc: DeckDoc) => void;
   onBackgroundUploaded: (path: string, url: string) => void;
-  onSaveAsHouse: () => void;
+  /** Omitted when the house style can't be changed. */
+  onSaveAsHouse?: () => void;
+  canUpload: boolean;
   savingHouse: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -225,10 +228,12 @@ export function LookPanel({
                 Remove image
               </Button>
             </div>
-          ) : (
+          ) : canUpload ? (
             <Button variant="secondary" icon={ImagePlus} disabled={uploading} onClick={() => fileRef.current?.click()}>
               {uploading ? "Uploading…" : "Upload image (16:9 works best)"}
             </Button>
+          ) : (
+            <p className="type-meta">None.</p>
           )}
           <input
             ref={fileRef}
@@ -315,9 +320,11 @@ export function LookPanel({
       )}
 
       <div className="flex flex-col gap-2 border-t border-rule pt-3">
-        <Button variant="secondary" icon={Save} disabled={savingHouse} onClick={onSaveAsHouse}>
-          {savingHouse ? "Saving…" : "Save deck look as house style"}
-        </Button>
+        {onSaveAsHouse && (
+          <Button variant="secondary" icon={Save} disabled={savingHouse} onClick={onSaveAsHouse}>
+            {savingHouse ? "Saving…" : "Save deck look as house style"}
+          </Button>
+        )}
         <Button variant="text" icon={RotateCcw} className="text-muted-foreground" onClick={() => onChange(resetAllLooks(doc))}>
           Reset all looks to house style
         </Button>

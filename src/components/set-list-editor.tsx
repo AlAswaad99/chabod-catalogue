@@ -29,13 +29,14 @@ export function SetListEditor({
   kind,
   catalogue,
   deckTitle,
-  canMakeSlides,
+  slidesPath,
 }: {
   setList: SetListRow | null;
   kind: SetListKind;
   catalogue: EditorSong[];
   deckTitle: string | null;
-  canMakeSlides: boolean;
+  /** Where this person edits slide decks. */
+  slidesPath: "/admin/slides" | "/worship/slides";
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -121,7 +122,7 @@ export function SetListEditor({
       setError(err ?? "Couldn't make the slides.");
       return;
     }
-    router.push(`/admin/slides/${data.deckId}`);
+    router.push(`${slidesPath}/${data.deckId}`);
   }
 
   async function handleDelete() {
@@ -245,7 +246,7 @@ export function SetListEditor({
             })}
           </ol>
           {fromDeck ? (
-            <Button variant="secondary" icon={Presentation} href={`/admin/slides/${setList!.deck_id}`}>
+            <Button variant="secondary" icon={Presentation} href={`${slidesPath}/${setList!.deck_id}`}>
               Open the slides
             </Button>
           ) : (
@@ -256,7 +257,7 @@ export function SetListEditor({
         </section>
 
         <section className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule pt-4">
-          {!fromDeck && canMakeSlides && (
+          {!fromDeck && (
             <Button variant="text" icon={Presentation} onClick={handleMakeSlides} disabled={!!busy || entries.length === 0}>
               {busy === "slides" ? "Making slides…" : "Make slides"}
             </Button>

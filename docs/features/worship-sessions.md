@@ -93,7 +93,8 @@ Every policy that lists `('admin', 'member')` today must include `leader`, or le
 ## Phase 3 — Slides
 
 ### Step 5: Slides for leaders
-- **Touches:** new migration (`slide_decks`, `app_settings`, `slide-assets` policies), middleware, `slides/deck-editor.tsx`, `slides/look-panel.tsx`, `lib/actions/slide-decks.ts`, `app/api/slides/generate/route.ts`
+- **Touches:** new migration (`slide_decks`, `app_settings`, `slide-assets` policies), `slides/deck-editor.tsx`, `slides/look-panel.tsx`, `lib/actions/slide-decks.ts`, `app/api/slides/generate/route.ts`, new `app/(app)/worship/slides/[id]`
+- Slides an admin makes for a leader's session belong to the leader, so both can edit them.
 - "Make slides" on a leader's own session. Leaders reach only their deck editor; no deck list, no "save as default look", no background upload.
 - Deck reorder or removal realigns `song_extras` by song.
 - **Done-check:** a leader makes, edits and downloads slides for their session, and can't open an admin's deck. Apply, then verify live.

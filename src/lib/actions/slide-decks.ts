@@ -6,8 +6,8 @@ import { realignExtras } from "@/lib/set-lists";
 import type { Json } from "@/types/database";
 import { withStyleDefaults, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
 
-// Saved slide decks and the slide "house style". Admin-only: RLS on
-// slide_decks / app_settings enforces it (migration 20261129010000).
+// Saved slide decks and the slide "house style". Admins work with all of it;
+// leaders with their own decks, reading the house style (RLS).
 
 const HOUSE_STYLE_KEY = "slide_house_style";
 
@@ -22,6 +22,8 @@ export interface DeckSummary {
 export async function saveDeck(
   id: string | null,
   doc: DeckDoc,
+  /** A new deck's owner, when it isn't whoever is saving it. */
+  ownerId?: string | null,
 ): Promise<{ data: { id: string } | null; error: string | null }> {
   const supabase = await createClient();
   const row = {
@@ -62,7 +64,7 @@ export async function saveDeck(
   } = await supabase.auth.getUser();
   const { data, error } = await supabase
     .from("slide_decks")
-    .insert({ ...row, created_by: user?.id ?? null })
+    .insert({ ...row, created_by: ownerId ?? user?.id ?? null })
     .select("id")
     .single();
   if (error || !data) return { data: null, error: error?.message ?? "Couldn't save the deck." };

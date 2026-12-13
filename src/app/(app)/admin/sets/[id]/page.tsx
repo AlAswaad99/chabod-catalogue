@@ -26,7 +26,7 @@ export default async function EditSetListPage({ params }: { params: Promise<{ id
       kind="choir"
       catalogue={catalogue}
       deckTitle={deck?.title ?? null}
-      canMakeSlides
+      slidesPath="/admin/slides"
     />
   );
 }

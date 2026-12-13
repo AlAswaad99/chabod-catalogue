@@ -4,7 +4,6 @@ import { loadSetListSongs } from "@/lib/session-songs";
 
 export default async function NewSessionPage() {
   const [user, catalogue] = await Promise.all([getSessionUser(), loadSetListSongs("worship")]);
-  return (
-    <SetListEditor setList={null} kind="worship" catalogue={catalogue} deckTitle={null} canMakeSlides={user?.isAdmin ?? false} />
-  );
+  const slidesPath = user?.isAdmin ? "/admin/slides" : "/worship/slides";
+  return <SetListEditor setList={null} kind="worship" catalogue={catalogue} deckTitle={null} slidesPath={slidesPath} />;
 }

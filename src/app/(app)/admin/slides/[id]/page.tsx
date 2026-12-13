@@ -4,6 +4,7 @@ import { getHouseStyle } from "@/lib/actions/slide-decks";
 import { loadEditorData } from "@/lib/slides/load";
 import { DeckEditor } from "@/components/slides/deck-editor";
 import type { DeckDoc } from "@/lib/slides/types";
+import type { SetListKind } from "@/lib/set-lists";
 
 export default async function DeckPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -11,12 +12,13 @@ export default async function DeckPage({ params }: { params: Promise<{ id: strin
   const [{ data, error }, houseStyle, { data: setList }] = await Promise.all([
     supabase.from("slide_decks").select("id, doc").eq("id", id).maybeSingle(),
     getHouseStyle(),
-    supabase.from("set_lists").select("id, shared").eq("deck_id", id).maybeSingle(),
+    supabase.from("set_lists").select("id, shared, kind").eq("deck_id", id).maybeSingle(),
   ]);
   if (error || !data) notFound();
 
   const doc = data.doc as unknown as DeckDoc;
-  const { songs, backgroundUrls } = await loadEditorData([houseStyle, doc.style]);
+  const kind = (setList?.kind ?? "choir") as SetListKind;
+  const { songs, backgroundUrls } = await loadEditorData([houseStyle, doc.style], kind);
   return (
     <DeckEditor
       deckId={data.id}
@@ -24,7 +26,8 @@ export default async function DeckPage({ params }: { params: Promise<{ id: strin
       houseStyle={houseStyle}
       songs={songs}
       backgroundUrls={backgroundUrls}
-      setList={setList ?? null}
+      setList={setList ? { ...setList, kind } : null}
+      isAdmin
     />
   );
 }

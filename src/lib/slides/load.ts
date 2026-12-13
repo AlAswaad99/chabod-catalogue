@@ -2,6 +2,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { LyricsSection, SongCollection } from "@/types/song";
 import type { DeckStyle } from "./types";
+import { loadSetListSongs } from "@/lib/session-songs";
+import type { SetListKind } from "@/lib/set-lists";
 
 export interface EditorSong {
   id: string;
@@ -17,15 +19,11 @@ export interface EditorSong {
 
 // Everything the deck editor needs besides the deck itself: the catalogue (for
 // the song picker and "this song changed" checks) and signed preview URLs for
-// any background images in use.
-export async function loadEditorData(styles: (DeckStyle | null)[]) {
+// any background images in use. A worship session's deck draws on both
+// collections.
+export async function loadEditorData(styles: (DeckStyle | null)[], kind: SetListKind = "choir") {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("songs")
-    .select("id, number, title, lyrics, updated_at")
-    .eq("collection", "choir")
-    .order("number");
-  const songs = (data ?? []) as unknown as EditorSong[];
+  const songs = await loadSetListSongs(kind);
 
   const paths = [...new Set(styles.map((s) => s?.backgroundImagePath).filter(Boolean) as string[])];
   const backgroundUrls: Record<string, string> = {};

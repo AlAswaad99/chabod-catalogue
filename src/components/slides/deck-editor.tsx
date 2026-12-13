@@ -6,6 +6,7 @@ import { Check, Download, Palette, Redo2, Save, Undo2 } from "lucide-react";
 import { addSongs, emptyDeck, newSongEntry, renderSlides, setMaxLines } from "@/lib/slides/deck-model";
 import { hasOverride, slideStyle, withStyleDefaults, type DeckDoc, type DeckStyle } from "@/lib/slides/types";
 import type { EditorSong } from "@/lib/slides/load";
+import type { SetListKind } from "@/lib/set-lists";
 import Link from "next/link";
 import { saveDeck, saveHouseStyle } from "@/lib/actions/slide-decks";
 import { setDeckShared } from "@/lib/actions/set-lists";
@@ -37,6 +38,7 @@ export function DeckEditor({
   songs,
   backgroundUrls: initialBackgroundUrls,
   setList: initialSetList,
+  isAdmin,
 }: {
   deckId: string | null;
   initialDoc: DeckDoc | null;
@@ -44,7 +46,9 @@ export function DeckEditor({
   songs: EditorSong[];
   backgroundUrls: Record<string, string>;
   /** The set list made from this deck, if it was ever shared. */
-  setList: { id: string; shared: boolean } | null;
+  setList: { id: string; shared: boolean; kind: SetListKind } | null;
+  /** Leaders edit their session's deck: no deck list, house style or uploads. */
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -74,6 +78,7 @@ export function DeckEditor({
 
   // Decks saved before a setting existed get its default.
   const style = withStyleDefaults(doc.style ?? houseStyle);
+  const worship = !isAdmin || setList?.kind === "worship";
   const rendered = useMemo(() => renderSlides(doc), [doc]);
   const bgUrl = style.backgroundImagePath ? backgroundUrls[style.backgroundImagePath] : null;
   const selectedIndex = Math.min(selected, doc.slides.length - 1);
@@ -173,7 +178,7 @@ export function DeckEditor({
       setError(err ?? "Couldn't change sharing.");
       return;
     }
-    setSetList({ id: data.id, shared });
+    setSetList({ id: data.id, shared, kind: setList?.kind ?? "choir" });
     showToast(warning ?? (shared ? "Shared with members" : "No longer shared"));
   }
 
@@ -238,7 +243,8 @@ export function DeckEditor({
       backgroundUrls={backgroundUrls}
       onChange={change}
       onBackgroundUploaded={(path, url) => setBackgroundUrls((prev) => ({ ...prev, [path]: url }))}
-      onSaveAsHouse={handleSaveAsHouse}
+      onSaveAsHouse={isAdmin ? handleSaveAsHouse : undefined}
+      canUpload={isAdmin}
       savingHouse={savingHouse}
     />
   );
@@ -247,7 +253,7 @@ export function DeckEditor({
     <div className="pb-24">
       <TopBar
         title={doc.title.trim() || (deckId ? "Untitled deck" : "New deck")}
-        backHref="/admin/slides"
+        backHref={isAdmin ? "/admin/slides" : setList ? `/worship/sessions/${setList.id}` : "/sets?kind=worship"}
         right={
           <div className="flex items-center gap-1">
             <Button variant="icon" icon={Undo2} aria-label="Undo" disabled={past.length === 0} onClick={undo} />
@@ -283,17 +289,19 @@ export function DeckEditor({
               checked={!!setList?.shared}
               onChange={toggleShare}
               disabled={!deckId || sharing}
-              label="Share with members as a set list"
+              label={worship ? "Share the session" : "Share with members as a set list"}
               description={
                 !deckId ? (
                   "Save the deck first."
                 ) : setList?.shared ? (
                   <>
-                    Members see these songs, in this order, under Set lists. It follows the deck each time you save.{" "}
+                    {worship ? "Everyone sees" : "Members see"} these songs, in this order, under Set lists. It follows the deck each time you save.{" "}
                     <Link href={`/sets/${setList.id}`} className="font-semibold text-brand underline-offset-2 hover:underline">
                       Open set list
                     </Link>
                   </>
+                ) : worship ? (
+                  "Everyone sees these songs, in this order, under Set lists, Worship. No message is sent."
                 ) : (
                   "Members see these songs, in this order, under Set lists. Linked members get a Telegram message the first time."
                 )

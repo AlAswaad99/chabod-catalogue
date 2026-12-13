@@ -8,8 +8,8 @@ import { withStyleDefaults, type RenderSpec } from "@/lib/slides/types";
 // hand-edited in the editor) into a .pptx with the given style.
 export async function POST(request: Request) {
   const user = await getSessionUser();
-  if (!user?.isAdmin) {
-    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  if (user?.role !== "admin" && user?.role !== "leader") {
+    return NextResponse.json({ error: "You can't make slides." }, { status: 403 });
   }
 
   const spec = (await request.json()) as RenderSpec;

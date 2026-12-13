@@ -14,6 +14,7 @@ import {
 } from "@/lib/slides/deck-model";
 import type { DeckDoc, DeckSongEntry } from "@/lib/slides/types";
 import type { EditorSong } from "@/lib/slides/load";
+import { songLabel } from "@/lib/song-label";
 import type { LyricsSectionType } from "@/types/song";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -94,7 +95,7 @@ export function SongsPanel({
                     aria-expanded={open}
                     className="flex min-w-0 flex-1 items-start gap-3 text-left"
                   >
-                    <span className="type-mono pt-0.5 text-muted-foreground">{String(entry.number).padStart(3, "0")}</span>
+                    <span className="type-mono pt-0.5 text-muted-foreground">{songLabel(live?.collection, entry.number)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="type-body block truncate text-ink">{entry.title}</span>
                       <span className="type-meta block">

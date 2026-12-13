@@ -29,7 +29,7 @@ export default async function EditSessionPage({ params }: { params: Promise<{ id
       kind="worship"
       catalogue={catalogue}
       deckTitle={deck?.title ?? null}
-      canMakeSlides={user?.isAdmin ?? false}
+      slidesPath={user?.isAdmin ? "/admin/slides" : "/worship/slides"}
     />
   );
 }
