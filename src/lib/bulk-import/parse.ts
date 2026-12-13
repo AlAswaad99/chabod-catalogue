@@ -39,10 +39,13 @@ export interface KnownField {
 //
 //      አዝ                   ← a bare chorus heading = sing the chorus again
 //
-//    Intro / Bridge / Outro / Chorus on their own line start those sections.
-//    A paragraph whose lines are all indented continues the section above as
-//    an indented response. Songs are separated by a "---" line or by two or
-//    more blank lines.
+//    Intro / Bridge / Outro / Chorus / "Verse 3 Part 1" / Pre-Chorus on their
+//    own line start those sections, blank line or not. A paragraph whose lines
+//    are all indented continues the section above as an indented response,
+//    unless two or more blank lines set it apart.
+//    Songs are separated by a "---" line, or by two or more blank lines when
+//    what follows opens like a song (a title on its own, a header, or verses
+//    numbered from 1 again).
 //
 // 2. The older 🎤-tag layout ("🎤Key, G" lines above a song), still accepted.
 //
@@ -68,6 +71,12 @@ const HEADINGS: Record<string, LyricsSectionType> = {
   ending: "outro",
 };
 
+// "Verse 1" / "Verse 3 Part 2", as English worship sheets head their parts.
+const VERSE_HEADING = /^verse(\s+\d{1,2}(\s+part\s+\d{1,2})?)?$/i;
+const PRE_CHORUS = /^pre[- ]?chorus$/i;
+const BARE_CHORUS = /^(አዝ|አዝማች|cho(rus)?)$/i;
+const FIRST_VERSE = /^1[.)]/;
+
 const NUMBER_LINE = /^no\.?\s*(\d{1,4})$/i;
 const LABEL_LINE = /^([^:：]{1,40}?)\s*[:：]\s*(.+)$/;
 const SEPARATOR_LINE = /^-{3,}$/;
@@ -80,10 +89,23 @@ interface RawDraft {
   tagLines: string[];
 }
 
+// Whether the paragraph at `from`, after a wide gap, begins another song
+// rather than the next verse of this one.
+function opensSong(lines: string[], from: number, current: string[]): boolean {
+  let end = from;
+  while (end < lines.length && lines[end].trim() !== "") end++;
+  const para = lines.slice(from, end).map((l) => l.trim());
+  if (readHeader([para])) return true;
+  if (FIRST_VERSE.test(para[0]) && current.some((l) => FIRST_VERSE.test(l.trim()))) return true;
+  const next = lines.slice(end).find((l) => l.trim() !== "")?.trim();
+  if (para.length !== 1 || next === undefined) return false;
+  return isTitleLine(para[0]) || (NUMBERED_TITLE.test(para[0]) && FIRST_VERSE.test(next));
+}
+
 // Splits raw pasted text into song-sized chunks. A run of 🎤-tagged lines is
 // always metadata for whatever song content follows it. A "---" line always
-// ends a song. Otherwise a run of 2+ blank lines is a song boundary and a
-// single blank line is a paragraph break within the same song.
+// ends a song. A run of 2+ blank lines does too when a song opens after it;
+// otherwise blank lines are paragraph breaks within the same song.
 function splitIntoRawDrafts(raw: string): RawDraft[] {
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
   const drafts: RawDraft[] = [];
@@ -103,7 +125,8 @@ function splitIntoRawDrafts(raw: string): RawDraft[] {
     currentTags = [];
   }
 
-  for (let line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
     // Each Telegram message is a new song; the rest of its first line is content.
     const telegram = line.match(TELEGRAM_HEADER);
     if (telegram) {
@@ -149,7 +172,7 @@ function splitIntoRawDrafts(raw: string): RawDraft[] {
     // A song's title on its own line, followed by blank lines, belongs to the
     // lyrics that follow it — it is not a one-line song.
     const onlyATitle = filled.length === 1 && isTitleLine(filled[0]);
-    if (blankRun >= 2 && filled.length > 0 && !onlyATitle) {
+    if (blankRun >= 2 && filled.length > 0 && !onlyATitle && opensSong(lines, i, filled)) {
       flush();
       currentContent = [line];
     } else {
@@ -171,8 +194,26 @@ function isChorusMarker(firstLine: string): boolean {
   return stripped === "አዝ" || stripped.startsWith("አዝማች") || /^cho(rus)?$/i.test(stripped);
 }
 
-function headingType(firstLine: string): LyricsSectionType | null {
-  return HEADINGS[stripMarker(firstLine).toLowerCase()] ?? null;
+/** The part a line names, if that is all it does. */
+export function partHeading(line: string): { type: LyricsSectionType; label?: string } | null {
+  const t = stripMarker(line.trim()).replace(/\s+/g, " ").toLowerCase();
+  if (VERSE_HEADING.test(t)) {
+    return t === "verse" ? { type: "verse" } : { type: "verse", label: t.replace(/\b[a-z]/g, (c) => c.toUpperCase()) };
+  }
+  if (PRE_CHORUS.test(t)) return { type: "other", label: "Pre-Chorus" };
+  return HEADINGS[t] ? { type: HEADINGS[t] } : null;
+}
+
+const startsPart = (line: string) => partHeading(line) !== null || BARE_CHORUS.test(stripMarker(line.trim()));
+
+// A part name or chorus marker starts its own paragraph, blank line or not.
+function splitAtParts(para: string[]): string[][] {
+  const out: string[][] = [];
+  for (const line of para) {
+    if (out.length === 0 || startsPart(line)) out.push([line]);
+    else out[out.length - 1].push(line);
+  }
+  return out;
 }
 
 // A plausible title: one short line that isn't a verse number, a chorus or
@@ -184,7 +225,7 @@ function isTitleLine(line: string): boolean {
     t.length <= 60 &&
     !/^\d{1,2}[.)]/.test(t) &&
     !isChorusMarker(t) &&
-    headingType(t) === null &&
+    partHeading(t) === null &&
     !NUMBER_LINE.test(t) &&
     !LABEL_LINE.test(t)
   );
@@ -250,16 +291,23 @@ function parseTagLines(
   return { titleOverride, metadataGuesses, notes };
 }
 
+// An indented paragraph this far down is a verse of its own, not a response.
+const afterWideGap = new WeakSet<string[]>();
+
 // Splits content into paragraphs (runs of non-blank lines), keeping each
 // line's indentation so indented responses can be recognised.
 function paragraphsOf(lines: string[]): string[][] {
   const out: string[][] = [];
   let current: string[] = [];
+  let blankRun = 0;
   for (const line of lines) {
     if (line.trim() === "") {
       if (current.length) out.push(current);
       current = [];
+      blankRun++;
     } else {
+      if (blankRun >= 2 && out.length > 0) afterWideGap.add(current);
+      blankRun = 0;
       current.push(line.replace(/\s+$/, ""));
     }
   }
@@ -330,10 +378,18 @@ function splitIndentedTail(para: string[]): string[][] {
 
 function parseLyrics(paragraphs: string[][]): LyricsSection[] {
   const lyrics: LyricsSection[] = [];
+  // A heading alone, with its lines in the next paragraph.
+  let pending: ReturnType<typeof partHeading> = null;
 
-  for (const para of paragraphs.flatMap(splitIndentedTail)) {
+  const pieces = paragraphs.flatMap((block) =>
+    splitAtParts(block)
+      .flatMap(splitIndentedTail)
+      .map((para, i) => ({ para, apart: i === 0 && afterWideGap.has(block) })),
+  );
+
+  for (const { para, apart } of pieces) {
     // An all-indented paragraph continues the section above (an indented response).
-    if (lyrics.length > 0 && para.every((l) => /^\s+\S/.test(l))) {
+    if (!pending && !apart && lyrics.length > 0 && para.every((l) => /^\s+\S/.test(l))) {
       const prev = lyrics[lyrics.length - 1];
       lyrics[lyrics.length - 1] = { ...prev, text: `${prev.text}\n\n${dedent(para)}` };
       continue;
@@ -344,6 +400,7 @@ function parseLyrics(paragraphs: string[][]): LyricsSection[] {
     const rest = lines.slice(1).join("\n").trim();
 
     if (isChorusMarker(firstLine)) {
+      pending = null;
       if (rest) {
         lyrics.push({ type: "chorus", label: "Chorus", text: rest });
       } else {
@@ -354,13 +411,20 @@ function parseLyrics(paragraphs: string[][]): LyricsSection[] {
       continue;
     }
 
-    const heading = headingType(firstLine);
+    const heading = partHeading(firstLine);
     if (heading) {
-      if (rest) lyrics.push({ type: heading, text: rest });
+      if (rest) lyrics.push({ ...heading, text: rest });
+      pending = rest ? null : heading;
       continue;
     }
 
     const verseNumber = parseVerseNumber(firstLine);
+    if (pending && !verseNumber) {
+      lyrics.push({ ...pending, text: lines.join("\n") });
+      pending = null;
+      continue;
+    }
+    pending = null;
     if (verseNumber) {
       const text = [verseNumber.rest, ...lines.slice(1)].join("\n").trim();
       lyrics.push({ type: "verse", label: `Verse ${verseNumber.number}`, text });
@@ -426,7 +490,7 @@ function toDraft(raw: RawDraft, knownFields: KnownField[]): Omit<ParsedSongDraft
   const contentText = raw.contentLines.join("\n").trim();
   const lyrics = parsedLyrics.length > 0 ? parsedLyrics : contentText ? [{ type: "verse" as const, text: contentText }] : [];
 
-  const firstLineOfContent = paragraphs[0]?.[0]?.trim() ?? "";
+  const firstLineOfContent = paragraphs.flat().map((l) => l.trim()).find((l) => !startsPart(l)) ?? "";
   const fallbackTitle = parseVerseNumber(firstLineOfContent)?.rest || firstLineOfContent;
   const title = tags.titleOverride ?? header?.title ?? loneTitle;
 

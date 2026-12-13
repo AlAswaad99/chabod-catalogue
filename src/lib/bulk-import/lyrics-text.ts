@@ -1,5 +1,5 @@
 import { lyricsToText } from "@/lib/export/song-text";
-import { parseLyricsText } from "@/lib/bulk-import/parse";
+import { parseLyricsText, partHeading } from "@/lib/bulk-import/parse";
 import type { LyricsSection } from "@/types/song";
 
 const VERSE_LABEL = /^verse\s+\d+$/i;
@@ -38,11 +38,13 @@ export function lyricsTextLosses(sections: LyricsSection[]): string[] {
   const losses: string[] = [];
   const kept = sections.filter((s) => s.text.trim() !== "");
 
-  const others = kept.filter((s) => s.type === "other").length;
+  // Names the text writes as headings, so they survive.
+  const named = (s: LyricsSection) => partHeading(normalLabel(s))?.type === s.type;
+  const others = kept.filter((s) => s.type === "other" && !named(s)).length;
   if (others) losses.push(`${others} “Other” ${others === 1 ? "section becomes a verse" : "sections become verses"}`);
 
   const labels = kept
-    .filter((s) => s.type !== "other" && !(s.type === "verse" && VERSE_LABEL.test(normalLabel(s))))
+    .filter((s) => s.type !== "other" && !(s.type === "verse" && (VERSE_LABEL.test(normalLabel(s)) || named(s))))
     .map(normalLabel)
     .filter((l, i, all) => l !== "" && all.indexOf(l) === i);
   if (labels.length) losses.push(`labels are dropped: ${labels.map((l) => `“${l}”`).join(", ")}`);

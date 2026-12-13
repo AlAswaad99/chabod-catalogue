@@ -1,3 +1,4 @@
+import { partHeading } from "@/lib/bulk-import/parse";
 import { songLabel } from "@/lib/song-label";
 import type { LyricsSection, LyricsSectionType, SongCollection } from "@/types/song";
 
@@ -34,7 +35,7 @@ function body(text: string): string {
 // The lyrics in the plain layout the importer reads back
 // (src/lib/bulk-import/parse.ts): numbered verses, "አዝ" + text for a chorus,
 // a bare "አዝ" where the latest chorus is sung again, and Intro/Bridge/Outro
-// headings. The importer reads a bare "አዝ" as the latest chorus, so an
+// headings, or the part's own name ("Verse 3 Part 1", "Pre-Chorus"). The importer reads a bare "አዝ" as the latest chorus, so an
 // earlier, different chorus sung again is written out in full.
 export function lyricsToText(sections: LyricsSection[]): string {
   const blocks: string[] = [];
@@ -55,7 +56,10 @@ export function lyricsToText(sections: LyricsSection[]): string {
 
     const text = body(section.text);
     const verseNo = section.type === "verse" ? section.label?.match(/^verse\s+(\d+)$/i)?.[1] : undefined;
-    blocks.push(verseNo ? `${verseNo}. ${text}` : text);
+    const part = section.label ? partHeading(section.label) : null;
+    if (verseNo) blocks.push(`${verseNo}. ${text}`);
+    else if (part?.label && part.type === section.type) blocks.push(`${part.label}\n${text}`);
+    else blocks.push(text);
   }
 
   return blocks.join("\n\n");

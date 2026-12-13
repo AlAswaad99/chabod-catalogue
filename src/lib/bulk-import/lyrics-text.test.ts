@@ -79,6 +79,14 @@ describe("lyricsToText", () => {
 });
 
 describe("parseLyricsText", () => {
+  it("keeps named parts through a round trip", () => {
+    const sections = [
+      { type: "verse" as const, label: "Verse 3 Part 1", text: "one" },
+      { type: "other" as const, label: "Pre-Chorus", text: "two" },
+    ];
+    expect(roundTrips(sections)).toBe(true);
+  });
+
   it("keeps a one-line first part as lyrics, not a title", () => {
     expect(parseLyricsText("ሀሌሉያ\n\n1. a\nb")).toEqual([
       { type: "chorus", label: "Chorus", text: "ሀሌሉያ" },

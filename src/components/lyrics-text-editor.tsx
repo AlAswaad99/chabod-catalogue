@@ -29,8 +29,8 @@ export function LyricsTextEditor({
   return (
     <div className="space-y-3">
       <p className="type-meta">
-        Number verses (“1.”), put “አዝ” above the chorus, and “አዝ” on its own to sing the chorus again. Intro, Bridge
-        and Outro go on their own line. Leave a blank line between parts; indent lines for a response.
+        Number verses (“1.”), put “አዝ” above the chorus, and “አዝ” on its own to sing the chorus again. Intro, Bridge,
+        Outro, Pre-Chorus and “Verse 3 Part 1” go on their own line. Leave a blank line between parts; indent lines for a response.
       </p>
       {losses.length > 0 && (
         <p className="type-meta rounded-md border border-label p-3 text-ink" role="status">

@@ -143,12 +143,57 @@ describe("sections", () => {
   });
 });
 
+describe("named parts", () => {
+  const parts = (raw: string) => parseBulkImportText(raw)[0].lyrics.map((l) => [l.type, l.label, l.text]);
+
+  it("starts a part at Verse, Pre-Chorus and Chorus lines with no blank line", () => {
+    expect(parts("Song\nopening line\nVerse 1\nv one\nPre-Chorus\nlift\nChorus\nsing\nverse 3 part 2\nv three")).toEqual([
+      ["verse", undefined, "Song\nopening line"],
+      ["verse", "Verse 1", "v one"],
+      ["other", "Pre-Chorus", "lift"],
+      ["chorus", "Chorus", "sing"],
+      ["verse", "Verse 3 Part 2", "v three"],
+    ]);
+  });
+
+  it("applies a heading on its own to the paragraph after it", () => {
+    expect(parts("Song\nNo. 1\n\nVerse 2\n\nv two\n\nBridge\n\nover")).toEqual([
+      ["verse", "Verse 2", "v two"],
+      ["bridge", undefined, "over"],
+    ]);
+  });
+
+  it("repeats the chorus for a bare Chorus line inside a verse", () => {
+    expect(parts("Song\nNo. 1\n\nChorus\nsing\nVerse 1\nv\nChorus").map((p) => p[0])).toEqual(["chorus", "verse", "chorus"]);
+  });
+
+  it("guesses the title from the first lyric line, not a heading", () => {
+    expect(parseBulkImportText("Verse 1\nfirst words")[0].title).toBe("first words");
+  });
+});
+
 describe("splitting songs", () => {
   it("splits on ---", () => {
     expect(parseBulkImportText("A\nNo. 1\n\n1. a\n---\nB\nNo. 2\n\n1. b")).toHaveLength(2);
   });
 
-  it("splits on two blank lines but not one", () => {
+  it("keeps verses spaced by two blank lines in one song", () => {
+    const songs = parseBulkImportText("Name\n\na one\na two\n\n\nb one\nb two\n\n\n\nc one\nc two");
+    expect(songs).toHaveLength(1);
+    expect(songs[0].lyrics).toHaveLength(3);
+  });
+
+  it("reads an indented verse set well apart as its own part, not a response", () => {
+    const [song] = parseBulkImportText("Name\n\nfirst\n\n\n    second\n    more\n\n    answer");
+    expect(song.lyrics.map((l) => l.text)).toEqual(["first", "second\nmore\n\nanswer"]);
+  });
+
+  it("splits after two blank lines when a title or header follows", () => {
+    expect(parseBulkImportText("A\n\nwords\n\n\nB\n\nmore words")).toHaveLength(2);
+    expect(parseBulkImportText("A\n\nwords\n\n\nB\nNo. 2\n\nmore words")).toHaveLength(2);
+  });
+
+  it("splits on verses numbered from 1 again after two blank lines, not one", () => {
     expect(parseBulkImportText("1. a\n\n2. b")).toHaveLength(1);
     expect(parseBulkImportText("1. a\n\n\n1. b")).toHaveLength(2);
   });

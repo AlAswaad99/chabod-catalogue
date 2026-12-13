@@ -35,7 +35,7 @@ export function importTemplateLines(nextNumber: number | null, { singer = false 
     { text: "Bridge", note: "Optional: Intro, Bridge or Outro on its own line" },
     { text: "A line of the bridge" },
     { text: "" },
-    { text: "---", note: "Between songs: --- (or two blank lines)" },
+    { text: "---", note: "Between songs: --- (or two blank lines before the next title)" },
     { text: "" },
     { text: "Next song title" },
     { text: "" },
